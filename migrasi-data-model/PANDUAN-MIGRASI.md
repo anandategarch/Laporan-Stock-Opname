@@ -1,7 +1,32 @@
 # PANDUAN MIGRASI — Perhitungan Berat ke Data Model
 ## Laporan Stock Opname (Full Power Query → Power Query + DAX)
 
-> **📦 STATUS FILE (UPDATE v7 — CEK DEVIASI HARIAN: + `6.PEMAKAIAN (COM)` + AUDIT PERFORMA):**
+> **📦 STATUS FILE (UPDATE v8 — RE-BASE KE "Sampel Baru.xlsx", PERIODE SEPTEMBER 2026):**
+> file xlsx hasil migrasi di repo ini kini berbasis **`Sampel Baru.xlsx`**
+> (produksi Anda, data September 2026) → deliverable **`Sampel Baru (Hasil
+> Migrasi).xlsx`**. Logika `F_Deviasi`/`F_HasilSO`/`Metric` **tidak berubah
+> sedikit pun dari v7** (blok M verbatim); yang berubah adalah **basis M-nya**:
+> file produksi baru Anda membawa (1) **refactor performa P0-3** —
+> `Table.ReplaceValue` native menggantikan `Table.TransformColumns` lambda di
+> `fnProcessLinkLookup`/`fnProcessSOHarian`, dan (2) query otomatis Excel
+> **`Errors in Raw Rekap Mentah [FINAL]`** → total kini **45 query** (masuk
+> folder 5. OUTPUT). Semua angka divalidasi ulang ke pivot cache file baru:
+> F_Deviasi **15.765 persis + 45 known-fix hari-1, 0 mismatch**; COM **3.153
+> persis + 9 known-fix, 0 anomali**; F_HasilSO **37.169 sel 100% persis**;
+> struktur workbook **66/66 LULUS**.
+>
+> ⚠️ **CATATAN PENTING TENTANG FILE SAMPEL BARU ANDA (audit forensik):**
+> ada **3 lapis waktu** di `Sampel Baru.xlsx` — (L1) sheet REKAP MENTAH
+> terakhir di-refresh PALING LAMA: **40 sel SO basi** (KABEL TIES 18 hari +
+> CHEESECAKE/UDANG d30 + 21 item d31); (L2) pivot cache di-refresh 01-Nov
+> 00:36 & 06:45 — masih ketinggalan **4 sel** karena Anda masih mengedit
+> INPUT SO HARIAN SETELAH refresh terakhir (BAKSO HALUS pcs d5/7/8 =
+> 64/154/44; CABE RAWIT "Cabe Giling" d30 = 1,44); (L3) INPUT SO HARIAN =
+> data terbaru. **Solusi: cukup Data → Refresh All di Excel** — semua lapis
+> akan sinkron ke input terbaru. Validasi v8 memakai cache (L2) sebagai
+> ground truth karena itu output query produksi ter-refresh.
+>
+> **📦 (UPDATE v7 — CEK DEVIASI HARIAN: + `6.PEMAKAIAN (COM)` + AUDIT PERFORMA):**
 > file xlsx di repo ini SUDAH DIREVISI LANGSUNG. Pembaruan v7:
 > `F_Deviasi` kini memuat baris hitung **`6.PEMAKAIAN (COM)`** sebagai
 > **nilai `JENIS`** di pivot **CEK DEVIASI HARIAN & AKUMULASI** — rumus
@@ -104,7 +129,7 @@
 
 ---
 
-## RINGKASAN PERUBAHAN QUERY (44 total)
+## RINGKASAN PERUBAHAN QUERY (45 total — basis "Sampel Baru.xlsx")
 
 | # | Query | Aksi |
 |---|-------|------|
@@ -117,7 +142,8 @@
 | 7 | `Raw Rekap Mentah` | ⚪ TETAP connection-only (tidak ke model) |
 | 8 | `RFC_Kode Barang` | ⚪ TETAP connection-only (dipakai `F_HasilSO`) |
 | 9 | `Raw Rekap Mentah [FINAL]` | ⚪ TETAP load ke sheet REKAP MENTAH |
-| 10 | Semua `SRC/STG/IPT/RFC_*/fn_*` lain | ⚪ TIDAK DISENTUH (byte-identical) |
+| 10 | `Errors in Raw Rekap Mentah [FINAL]` | ⚪ TETAP (v8 — query otomatis Excel di file produksi baru Anda; masuk folder 5. OUTPUT) |
+| 11 | Semua `SRC/STG/IPT/RFC_*/fn_*` lain | ⚪ TIDAK DISENTUH — kini membawa refactor P0-3 Anda (`Table.ReplaceValue`) + komentar baru (v8 re-base) |
 
 **Tidak perlu relasi apa pun di Power Pivot.** Model = 2–3 tabel berdiri sendiri.
 
@@ -134,7 +160,7 @@ dan panel kanan menampilkan:
 | **📁 2. TEMPLATE INPUT** (13) | 5× `RFC_Database Menu …`, 4× `RFC_Nama Item …`, `RFC_Kode Barang`, `RFC_Database_Susut/Trial/Waste_BnP` | Menulis ulang daftar item/menu di sheet input saat refresh (jangan dihapus — tanpa ini sheet input tidak ter-update) |
 | **📁 3. STAGING (UNPIVOT)** (7) | 7× `STG_*_Unpivot` | Ubentuk kolom hari 1..31 menjadi baris (NAMA BARANG, Attribute, Qty) |
 | **📁 4. TRANSFORM (IPT)** (7) | 7× `IPT_*` | Konversi satuan → gr, join LINK/konversi, group + label JENIS |
-| **📁 5. OUTPUT** (5) | `Raw Rekap Mentah`, `Raw Rekap Mentah [FINAL]`, `F_Deviasi`, `F_HasilSO`, `Metric` | Sheet REKAP MENTAH + 3 tabel Data Model untuk pivot baru |
+| **📁 5. OUTPUT** (6) | `Raw Rekap Mentah`, `Raw Rekap Mentah [FINAL]`, `Errors in Raw Rekap Mentah [FINAL]` *(v8)*, `F_Deviasi`, `F_HasilSO`, `Metric` | Sheet REKAP MENTAH + 3 tabel Data Model untuk pivot baru |
 | **📁 6. FUNCTION** (10) | 10× `fn*` | Fungsi bantu yang dipanggil query lain (tidak perlu dibuka) |
 
 Pemetaan folder lama → baru: `CONFIG`→**1**; `DATABASE SO` + `DATABASE MENU` + 3 query root→**2**; `STG`→**3**;
@@ -142,7 +168,7 @@ Pemetaan folder lama → baru: `CONFIG`→**1**; `DATABASE SO` + `DATABASE MENU`
 folder kosong `INPUT` dihapus.
 
 > **Kenapa tidak ada query yang dihapus lagi di v4?** Audit dependency membuktikan
-> ke-44 query yang tersisa semuanya dipakai: 13 `RFC_*` mengisi template sheet input
+> ke-45 query yang tersisa semuanya dipakai: 13 `RFC_*` mengisi template sheet input
 > (FillEnabled), 10 `fn*` dipanggil query lain, 7 `STG_*` + 7 `IPT_*` + `Raw Rekap
 > Mentah` + `RFC_Kode Barang` + `SRC_AllSources` + `CFG_InputHarian` direferensikan
 > query lain di rantai M, dan 5 output punya tujuan load. **Menghapus salah satunya

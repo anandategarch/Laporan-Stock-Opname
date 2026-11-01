@@ -1,5 +1,8 @@
 // ============================================================================
 // DAX MEASURES — MIGRASI DATA MODEL LAPORAN STOCK OPNAME
+// v8: re-base ke "Sampel Baru.xlsx" (Sep-2026) — TIDAK ADA perubahan
+// measure; seluruh catatan v7 tetap berlaku (basis M baru membawa
+// refactor P0-3 user + query "Errors in ..." — tidak menyentuh DAX).
 // ----------------------------------------------------------------------------
 // UPDATE (double-click parity): F_Deviasi kini ber-skema 18 KOLOM —
 // replika persis output query lama "RFC_Rekap Mentah [CEK DEVIASI] Raw"

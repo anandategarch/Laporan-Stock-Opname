@@ -1,5 +1,5 @@
 # LAPORAN VALIDASI MIGRASI DATA MODEL
-## Laporan Stock Opname — Sampel_Laporan SO_Full Power Query.xlsx
+## Laporan Stock Opname — Sampel Baru.xlsx (v8; sebelumnya: Sampel_Laporan SO_Full Power Query.xlsx)
 
 Tanggal: 16 Okt (sesi analisis) · Metode: cross-check otomatis (Python) antara
 **logika DAX baru** dan **angka ground-truth di pivot cache lama** (pivotCacheRecords
@@ -91,7 +91,7 @@ yang terdokumentasi di atas. Tidak ada anomali tak terjelaskan.
 ## LAMPIRAN — CARA CEK BUG LAMA SECARA MANDIRI (di file sampel)
 
 Semua angka di bawah adalah **isi asli workbook** (cache pivot hasil refresh terakhir),
-bukan hasil sistem baru. Alamat sel merujuk file `Sampel_Laporan SO_Full Power Query.xlsx`.
+bukan hasil sistem baru. Alamat sel merujuk file `Sampel_Laporan SO_Full Power Query.xlsx` (Lampiran 1–7) dan `Sampel Baru.xlsx` (Lampiran 8).
 
 ### Lokasi & angka kunci
 
@@ -501,3 +501,108 @@ Audit seluruh 44 query M + lapisan pivot:
 **Kesimpulan: v7 = batas atas arsitektur Excel.** Angka identik, fitur
 bertambah (COM di Cek Deviasi Harian), refresh lebih ringan dari v6.
 Narasi lengkap: PANDUAN-MIGRASI seksi "AUDIT PERFORMA v7".
+
+---
+
+## LAMPIRAN 8 — v8: RE-BASE KE "Sampel Baru.xlsx" (PERIODE SEPTEMBER 2026)
+
+**Trigger:** user mengganti file sampel di repo — `Sampel_Laporan SO_Full
+Power Query.xlsx` dihapus, `Sampel Baru.xlsx` (4,56 MB, produksi, periode
+September 2026: _PERIODE C5 = 46266 = Selasa 01-Sep-2026) diunggah.
+Deliverable baru: **`Sampel Baru (Hasil Migrasi).xlsx`**.
+
+### 8.1 Apa yang berubah di file produksi user (old original → Sampel Baru)
+
+Diff M (73.591 B → 81.086 B, 2.368 → 2.490 baris), 45 query (44 + 1):
+
+1. **Refactor performa P0-3 (fungsional)** — `Table.ReplaceValue` native
+   menggantikan `Table.TransformColumns` lambda di `fnProcessLinkLookup`
+   (default 0 / default 1 utk link) dan `fnProcessSOHarian` (base / link).
+   Ini rekomendasi P0 audit teknis yang user terapkan sendiri.
+2. **Query otomatis baru**: `Errors in Raw Rekap Mentah [FINAL]`
+   (dibuat Excel; deteksi type-mismatch; connection-only, tidak pernah
+   di-refresh) → dipertahankan, masuk folder 5. OUTPUT.
+3. Sisanya komentar dokumentasi bernomor (user menata ulang kode).
+4. **Enam query terkait migrasi IDENTIK byte-per-byte** (dverifikasi):
+   `Raw Rekap Mentah`, `Raw Rekap Mentah [FINAL]`, `RFC_Kode Barang`,
+   `RFC_Rekap Mentah [CEK DEVIASI] Raw`, `... Akumulasi`,
+   `Raw Rekap Mentah [FINAL] PIVOT HASIL SO` → **delta migrasi v7
+   (F_Deviasi/F_HasilSO/Metric + hapus 3 query) diterapkan bersih tanpa
+   konflik** (blok migrasi di baris 488–701; refactor user di fn* 708+).
+
+Struktur workbook: 28 sheet (+PEDOMAN), cacheId 0/1/12, sheet pivot
+7/8/12, koneksi 45 (hapus 37/36/22 → tambah 46/47/48), metadata
+208 item (207 Formula + 1 AllFormulas) − 29 + 3 = **182**, 45 query di
+6 folder (OUTPUT kini 6 member). Data: item sama (102), domain sama
+(102 × 31 hari), **angka bulan berbeda total** (contoh: Σ1.DEVIASI
+−4.027.974,75 → **−636.730,76**; Σ2.WASTE −236.383,90 → −523.269,00).
+
+### 8.2 Forensik "3 lapis waktu" di Sampel Baru.xlsx (temuan kunci v8)
+
+File sampel berisi TIGA keadaan data yang tidak sinkron — bukti lengkap
+di `so-surgery/updates/validate_fdeviasi_v8.py` CEK 0:
+
+| Lapis | Keadaan | Bukti |
+|---|---|---|
+| **L1 — sheet REKAP MENTAH** (terlama) | 40 sel SO basi: KABEL TIES 18 hari (4300/4400→4500), CHEESECAKE BISKUIT + UDANG KEJU d30, 21 item d31 | bandingkan wide sheet vs cache3 |
+| **L2 — pivot cache** (refresh 01-Nov 00:36 = cache1/cache2; 06:45 = cache3) | masih ketinggalan 4 sel SO: BAKSO HALUS pcs d5/7/8 (64/154/44) & CABE RAWIT "Cabe Giling" d30 (1,44) — user mengedit input SETELAH refresh pivot terakhir | rekonstruksi SO penuh dari INPUT SO HARIAN (base + mapping path, rumus `fnProcessSOHarian`): 3.158/3.162 sel persis == cache; 4 sisanya == persis nilai sel input yang diedit pasca-refresh |
+| **L3 — INPUT SO HARIAN** (terbaru) | data hidup | — |
+
+**Implikasi validasi:** ground truth = cache (output query produksi
+ter-refresh). F_Deviasi/F_HasilSO akan menghasilkan angka L2 saat
+refresh; setelah user **Data → Refresh All**, seluruh lapis sinkron ke L3.
+Cek arah selisih: semua edit pasca-refresh bernilai NAIK (konsisten
+dengan pola input akhir bulan) — bukan anomali data.
+
+### 8.3 Hasil validasi v8 (semua LULUS)
+
+**F_Deviasi** (`validate_fdeviasi_v8.py`; ground truth = cache3 file baru
+15.880 baris; simulasi dari BASE cache3 → turunan dihitung independen —
+bukan melingkar: base = input, metrik = output yang diuji):
+
+| Cek | Hasil |
+|---|---|
+| CEK 0 freshness | L1 40 sel SO basi (semua JENIS lain sinkron); L2 4 sel pasca-refresh (arah naik, terjelaskan satu-satu) — **PASS** |
+| CEK 1 urutan kolom | M == cache3 == FINAL_ORDER 18 kolom — **PASS** |
+| CEK 2 domain | 18.972 baris = 102 item × 31 hari × 6 metrik, 0 null — **PASS** |
+| CEK 3 nilai baris | **15.765 persis + 45 known-fix hari-1 + 0 mismatch + 0 extra** — **PASS** |
+| CEK 4 contoh | hari-1 terbetulkan (mis. RICE WRAP 0 → −1.500) — **PASS** |
+| CEK 5 COM | 3.162 baris (102 × 31); identitas COM = BOM − 1.DEVIASI vs angka asli cache3: **3.153 persis + 9 known-fix, 0 anomali, 0 orphan** — **PASS** |
+| CEK 6 anchor M | 12/12: blok v7 utuh, F_HasilSO & Metric identik v7 (ea9aba9), 45 query, basis memuat P0-3 + Errors — **PASS** |
+
+**F_HasilSO** (`validate_fhasilso_v8.py`; ground truth = cache2 file baru
+1.199 baris wide; baris SO basi dipatch nilai cache3 khusus rantai COM
+agar identitas vs cache3 apel-ke-apel — CEK C tetap tanpa patch karena
+cache2 & sheet sama vintage 00:36):
+
+| Cek | Hasil |
+|---|---|
+| A paritas SO | **PASS** |
+| B 8 JENIS | sheet == sharedItems cache2 — **PASS** |
+| C nilai sel | bijeksi 1.199/1.199; meta 1.199/1.199; **37.169/37.169 sel 100% persis**; pivot-view 20.274 sel 0 mismatch — **PASS** |
+| D kode M | F_HasilSO identik v7; 45 query; F_Deviasi vs v7 hanya +note v8; filter/kolom anchor — **PASS** |
+| E COM | rantai 3.131 baris (101 item berkode × 31); identitas vs cache3: **3.091 persis + 9 known-fix hari-1, 0 anomali**; orphan hanya MENU MIX (31 baris = 1 item × 31 hari) — **PASS** |
+
+**Struktur workbook** (`validate_v8.py`, adaptasi 13-grup cek): **66/66
+LULUS** — ZIP CRC; hanya 12 part terubah & sisanya byte-identical; 15
+part pivot dihapus; semua XML parse; DataMashup LFH/CDH/EOCD walk +
+CRC per entri + Section1.m byte-exact == Section1_Revisi.m + entry 1–2
+verbatim + PermissionList & tail 324 B identik; metadata 182 item (0
+sisa query lama, 3 baru, QueryID unik); 45 koneksi ↔ 45 query M sinkron;
+13 queryTable ↔ koneksi valid; 28 sheet utuh; pivotCaches hilang; rels
+graph global resolve; content-type lengkap; sheet 7/8/12 kosong +
+sheet lain byte-identical + calcChain bebas referensi sheet pivot;
+sharedStrings recount; openpyxl buka OK; QueryGroups blob 6 folder,
+45 member (2/13/7/7/**6**/10), Errors query di 5. OUTPUT.
+
+### 8.4 Kesimpulan v8
+
+Re-base **bersih tanpa konflik**: seluruh nilai tambah migrasi v1–v7
+(F_Deviasi 18 kolom + COM, F_HasilSO 8 JENIS + COM, Metric 6 nilai,
+regroup 6 folder, single-pass) terbawa utuh ke basis produksi terbaru
+yang sudah memuat refactor P0-3 milik user sendiri. Perbedaan angka
+dengan lampiran sebelumnya murni **data bulan berbeda** (Sep-2026),
+bukan perubahan logika — dibuktikan jumlah baris/domain/known-fix yang
+identik (15.810/3.162/45/9 di F_Deviasi; 1.199/37.169/3.131/3.091/9/31
+di F_HasilSO). Temuan 3 lapis waktu didokumentasikan supaya user tidak
+kaget melihat selisih kecil sebelum Refresh All.

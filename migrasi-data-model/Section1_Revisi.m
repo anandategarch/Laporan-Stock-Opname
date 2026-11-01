@@ -513,6 +513,11 @@ shared F_Deviasi = let
     // running total AKUMULASI cukup 1 measure DAX [Akumulasi].
     //
     // v7 — 6.PEMAKAIAN (COM) MUNCUL DI JENIS CEK DEVIASI HARIAN:
+    // v8 — RE-BASE ke "Sampel Baru.xlsx" (produksi user, periode
+    // September 2026): logika F_Deviasi/F_HasilSO/Metric TIDAK berubah
+    // dari v7; basis M kini memuat refactor user (Table.ReplaceValue
+    // di fnProcessLinkLookup/fnProcessSOHarian, komentar) + query
+    // otomatis "Errors in Raw Rekap Mentah [FINAL]" (45 query total).
     // 1) JENIS kini memuat 6 metrik: 1.DEVIASI..5.LOSS/SURPLUS plus
     //    baris hitung "6.PEMAKAIAN (COM)" — replika rumus query
     //    produksi: COM = (hari-1 ? STOK AWAL : SO kemarin) + BARANG
@@ -989,21 +994,38 @@ shared fnBreakdownUnified = (flagColumn as text, iptTable as table, sourceLabel 
 let
     NeedShift = dayShift = true,
 
+    //==================================================
+    // 1. AMBIL BOM LANGSUNG DARI SRC_AllSources
+    //==================================================
     BomSource = SRC_AllSources[BOM],
 
-
+    //==================================================
+    // 2. FILTER BOM SESUAI FLAG
+    // Misalnya:
+    // "BOM [Promix 00 & 04]"
+    // "Cancel Nota [Waste CN Dine In & TA]"
+    // "Trial Porsi [Trial Porsi]"
+    // "Waste Handling [Waste Handling]"
+    //==================================================
     Base =
         Table.SelectRows(
             BomSource,
             each Record.FieldOrDefault(_, flagColumn, false) = true
         ),
 
+    //==================================================
+    // 3. FILTER KUAH BAKSO
+    // Sebelumnya filter ini ada di SRC_BOM_Flat
+    //==================================================
     FilteredKuahnya =
         Table.SelectRows(
             Base,
             each Record.FieldOrDefault(_, "Nama Barang Grup Barang", null) <> "KUAH BAKSO"
         ),
 
+    //==================================================
+    // 4. AMBIL KOLOM YANG DIPERLUKAN
+    //==================================================
     Cleaned =
         Table.SelectColumns(
             FilteredKuahnya,
@@ -1015,6 +1037,9 @@ let
             MissingField.Ignore
         ),
 
+    //==================================================
+    // 5. AMANKAN TIPE DATA
+    //==================================================
     TypedCleaned =
         Table.TransformColumnTypes(
             Cleaned,
@@ -1024,6 +1049,10 @@ let
                 {"Kuantitas", type number}
             }
         ),
+
+    //==================================================
+    // 6. UNPIVOT INPUT MENU
+    //==================================================
     UnpIPT =
         Table.UnpivotOtherColumns(
             iptTable,
@@ -1031,6 +1060,15 @@ let
             "Attribute",
             "RawValue"
         ),
+
+    //==================================================
+    // 7. SHIFT ATTRIBUTE KHUSUS PROMIX 04
+    // Jika dayShift = true:
+    // 1 -> 31
+    // 2 -> 1
+    // 3 -> 2
+    // dst
+    //==================================================
     ShiftedAttr =
         if NeedShift then
             Table.TransformColumns(
@@ -1050,6 +1088,12 @@ let
         else
             UnpIPT,
 
+    //==================================================
+    // 8. JOIN BOM KE INPUT MENU
+    // Key:
+    // BOM = Nama Barang Grup Barang
+    // IPT = Menu
+    //==================================================
     Joined =
         Table.NestedJoin(
             TypedCleaned,
@@ -1068,6 +1112,10 @@ let
             {"Attribute", "RawValue"}
         ),
 
+    //==================================================
+    // 9. HITUNG VALUE
+    // Value = Kuantitas BOM * RawValue input menu
+    //==================================================
     AddedVal =
         Table.AddColumn(
             Expanded,
@@ -1076,7 +1124,9 @@ let
             type number
         ),
 
-
+    //==================================================
+    // 10. TAMBAHKAN SOURCE DATA DAN JENIS
+    //==================================================
     WithSrc =
         Table.AddColumn(
             AddedVal,
@@ -1093,6 +1143,9 @@ let
             type text
         ),
 
+    //==================================================
+    // 11. FINAL COLUMNS
+    //==================================================
     Final =
         Table.SelectColumns(
             WithJns,
@@ -1252,12 +1305,14 @@ let
 in
     Filtered;
 
-shared fnProcessLinkLookup = 
+shared fnProcessLinkLookup = // fnProcessLinkLookup — REFACTOR: Table.ReplaceValue (native) menggantikan Table.TransformColumns (lambda).
+// Used by: IPT_Trial Bahan, IPT_Susut
 (unpivotTable as table, mappingTable as table, jenisLabel as text, sourceLabel as text) as table =>
 let
     BufferedUnpivot = Table.Buffer(unpivotTable),
 
-
+    // 1. BASE: Value = Qty * KONVERSI (null ? 0)
+    // 🔥 FIX P0-3a: Table.ReplaceValue native >> Table.TransformColumns dengan lambda
     SafeKonversiBase = Table.ReplaceValue(
         BufferedUnpivot,
         null,
@@ -1277,7 +1332,7 @@ let
         each [NAMA BARANG] <> null and [NAMA BARANG] <> ""
     ),
 
-
+    // 2. MAPPING
     TypedMapping = Table.TransformColumnTypes(
         Table.SelectColumns(
             mappingTable,
@@ -1294,6 +1349,7 @@ let
         )
     ),
 
+    // 3. JOIN LANGSUNG — LINK BARANG = KETERANGAN
     Joined = Table.NestedJoin(
         ValidMapping,
         {"LINK BARANG"},
@@ -1309,7 +1365,8 @@ let
         {"Attribute", "Qty"}
     ),
 
-
+    // 4. VALUE = Qty * KONVERSI (null ? 1 untuk link)
+    // 🔥 FIX P0-3b: Table.ReplaceValue native dengan default 1
     SafeMapKonversi = Table.ReplaceValue(
         Expanded,
         null,
@@ -1329,7 +1386,7 @@ let
         each [NAMA BARANG] <> null and [NAMA BARANG] <> ""
     ),
 
-
+    // 5. COMBINE + 1x GROUP FINAL
     Combined = Table.Combine({BaseFiltered, LinkFiltered}),
     GroupFinal = Table.Group(
         Combined,
@@ -1343,12 +1400,14 @@ let
 in
     TypedAttr;
 
-shared fnProcessSOHarian = 
+shared fnProcessSOHarian = // fnProcessSOHarian — REFACTOR: Table.ReplaceValue (native) menggantikan Table.TransformColumns (lambda).
+// Used by: IPT_Input SO Harian, IPT_Input Barang Masuk, IPT_Input Barang Keluar
 (unpivotTable as table, mappingTable as table, jenisLabel as text, sourceLabel as text) as table =>
 let
     BufferedUnpivot = Table.Buffer(unpivotTable),
 
-
+    // 1. BASE
+    // 🔥 FIX P0-3c: Table.ReplaceValue native
     SafeKonversiBase = Table.ReplaceValue(
         BufferedUnpivot,
         null,
@@ -1368,7 +1427,7 @@ let
         each [NAMA BARANG] <> null and [NAMA BARANG] <> ""
     ),
 
-   
+    // 2. MAPPING
     TypedMapping = Table.TransformColumnTypes(
         Table.SelectColumns(
             mappingTable,
@@ -1385,7 +1444,7 @@ let
         )
     ),
 
-
+    // 3. JOIN LANGSUNG — LINK = ITEM STOCK OPNAME
     Joined = Table.NestedJoin(
         ValidMapping,
         {"LINK"},
@@ -1401,6 +1460,8 @@ let
         {"Attribute", "Qty"}
     ),
 
+    // 4. VALUE
+    // 🔥 FIX P0-3d: Table.ReplaceValue native dengan default 1
     SafeMapKonversi = Table.ReplaceValue(
         Expanded,
         null,
@@ -1420,7 +1481,7 @@ let
         each [NAMA BARANG] <> null and [NAMA BARANG] <> ""
     ),
 
-
+    // 5. COMBINE + 1x GROUP FINAL
     Combined = Table.Combine({BaseFiltered, LinkFiltered}),
     GroupFinal = Table.Group(
         Combined,
@@ -1434,11 +1495,17 @@ let
 in
     TypedAttr;
 
-shared fnUnpivotDailyStandard = 
+shared fnUnpivotDailyStandard = // fnUnpivotDailyStandard
+// Versi kompatibel Power Query Excel.
+// Tidak memakai List.Fold.
+// Tetap replace null numeric menjadi 0.
+// Tidak membuang nilai 0.
 
 (sourceTable as table, config as record) as table =>
 let
-
+    //======================================================
+    // 1. CONFIG
+    //======================================================
     DayCount = Record.FieldOrDefault(config, "DayCount", 31),
     MetaCount = Record.FieldOrDefault(config, "MetaCount", 6),
     DayOrderMode = Record.FieldOrDefault(config, "DayOrderMode", "standard"),
@@ -1451,17 +1518,22 @@ let
     KeyColumn = Record.FieldOrDefault(config, "KeyColumn", null),
     MetaMap = Record.FieldOrDefault(config, "MetaMap", {}),
 
-
+    //======================================================
+    // 2. COLUMNS
+    //======================================================
     AllColumns = Table.ColumnNames(sourceTable),
     TotalCols = List.Count(AllColumns),
 
-
+    // Urutan target hari:
+    // standard = "1".."31"
+    // rotated  = "2".."31", "1"
     DayOrder =
         if DayOrderMode = "rotated" then
             List.Transform({2..DayCount}, Text.From) & {"1"}
         else
             List.Transform({1..DayCount}, Text.From),
 
+    // Kolom hari diambil dari kolom setelah MetaCount
     AvailableDayIndices =
         if TotalCols > MetaCount then
             List.FirstN({MetaCount..TotalCols - 1}, DayCount)
@@ -1471,7 +1543,7 @@ let
     DayColNames = List.Transform(AvailableDayIndices, each AllColumns{_}),
     ExistingTargetDays = List.FirstN(DayOrder, List.Count(DayColNames)),
 
-
+    // Rename hari berdasarkan posisi
     RenameDays =
         if List.IsEmpty(DayColNames) then
             {}
@@ -1481,6 +1553,10 @@ let
                 each {DayColNames{_}, ExistingTargetDays{_}}
             ),
 
+    //======================================================
+    // 3. RESOLVE META COLUMNS
+    // MetaMap bisa pakai SourceName atau SourceIndex
+    //======================================================
     ResolveMeta =
         List.Transform(
             MetaMap,
@@ -1515,6 +1591,9 @@ let
             MissingField.Ignore
         ),
 
+    //======================================================
+    // 4. TYPE META + DAY COLUMNS
+    //======================================================
 MetaResolved =
     List.Select(
         ResolveMeta,
@@ -1562,7 +1641,9 @@ Typed =
             SafeDays,
             List.Transform(NumericMetaSourceCols, each {_, fnSafeNumber, type number})
         ),
-
+    //======================================================
+    // 5. RENAME META + DAYS
+    //======================================================
     MetaRenames =
         List.Transform(
             List.Select(
@@ -1580,6 +1661,11 @@ Typed =
             MissingField.Ignore
         ),
 
+    //======================================================
+    // 6. ENSURE MISSING META COLUMNS
+    // Numeric missing → 0
+    // Text/logic missing → null/false
+    //======================================================
     EnsureMeta =
         List.Accumulate(
             ResolveMeta,
@@ -1601,6 +1687,11 @@ Typed =
                     Next
         ),
 
+    //======================================================
+    // 7. ENSURE DAY COLUMNS
+    // Jika EnsureAllDays = true, semua 1..31 dimunculkan.
+    // Jika false, hanya hari yang ada di source.
+    //======================================================
     TargetDaysToUse =
         if EnsureAllDays then DayOrder else ExistingTargetDays,
 
@@ -1615,7 +1706,11 @@ Typed =
                     Table.AddColumn(state, d, each 0, type number)
         ),
 
-
+    //======================================================
+    // 8. REPLACE NULL TO 0
+    // Hanya numeric meta + day columns.
+    // Text meta tidak diubah menjadi 0.
+    //======================================================
     NumericMetaTargets =
         List.Transform(
             List.Select(
@@ -1643,6 +1738,10 @@ Typed =
         else
             EnsureDays,
 
+    //======================================================
+    // 9. OPTIONAL FILTER BLANK KEY
+    // Default false agar tidak membuang baris nol.
+    //======================================================
     Filtered =
         if FilterBlankKey = true
             and KeyColumn <> null
@@ -1656,7 +1755,9 @@ Typed =
         else
             ReplacedNulls,
 
-
+    //======================================================
+    // 10. UNPIVOT
+    //======================================================
     MetaTypeTargets =
         List.Transform(
             ResolveMeta,
@@ -1692,7 +1793,9 @@ Typed =
                 ValueName
             ),
 
-
+    //======================================================
+    // 11. FINAL TYPE + REPLACE NULL VALUE TO 0
+    //======================================================
     TypedValue =
         Table.TransformColumnTypes(
             Unpivoted,
@@ -1823,6 +1926,13 @@ shared STG_WasteBnP_Unpivot = let
     AllColumns = Table.ColumnNames(Source),
     TotalCols = List.Count(AllColumns),
 
+    // Urutan kolom asli:
+    // 0 = NAMA BARANG
+    // 1 = KETERANGAN
+    // 2 = PENYEBAB TERJADINYA WASTE
+    // 3 = SATUAN
+    // 4 = KONVERSI
+    // 5 dst = tanggal/hari
     MetaCount = 5,
     DayCount = 31,
 
@@ -1930,6 +2040,7 @@ shared STG_WasteBnP_Unpivot = let
             each Text.From(_ - MetaCount + 1)
         ),
 
+    // Sama seperti logika lama: hanya proses baris yang punya NAMA BARANG
     FilterNama =
         Table.SelectRows(
             EnsureKonversi,
@@ -2636,6 +2747,22 @@ let
             0
 in
     Result;
+
+shared #"Errors in Raw Rekap Mentah [FINAL]" = let
+Source = #"Raw Rekap Mentah [FINAL]",
+  #"Detected Type Mismatches" = let
+    tableWithOnlyPrimitiveTypes = Table.SelectColumns(Source, Table.ColumnsOfType(Source, {type nullable number, type nullable text, type nullable logical, type nullable date, type nullable datetime, type nullable datetimezone, type nullable time, type nullable duration})),
+    recordTypeFields = Type.RecordFields(Type.TableRow(Value.Type(tableWithOnlyPrimitiveTypes))),
+    fieldNames = Record.FieldNames(recordTypeFields),
+    fieldTypes = List.Transform(Record.ToList(recordTypeFields), each [Type]),
+    pairs = List.Transform(List.Positions(fieldNames), (i) => {fieldNames{i}, (v) => if v = null or Value.Is(v, fieldTypes{i}) then v else error [Message = "The type of the value does not match the type of the column.", Detail = v], fieldTypes{i}})
+in
+    Table.TransformColumns(Source, pairs),
+  #"Added Index" = Table.AddIndexColumn(#"Detected Type Mismatches", "Row Number" ,1),
+  #"Kept Errors" = Table.SelectRowsWithErrors(#"Added Index", {"KATEGORI", "SOURCE DATA", "JENIS", "STATUS", "NAMA BARANG", "KETERANGAN", "PENYEBAB TERJADINYA WASTE", "SATUAN", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31"}),
+  #"Reordered Columns" = Table.ReorderColumns(#"Kept Errors", {"Row Number", "KATEGORI", "SOURCE DATA", "JENIS", "STATUS", "NAMA BARANG", "KETERANGAN", "PENYEBAB TERJADINYA WASTE", "SATUAN", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31"})
+in
+  #"Reordered Columns";
 
 shared #"RFC_Kode Barang" = let
     Source = #"RFC_Nama Item dan Konversi SO Harian",
