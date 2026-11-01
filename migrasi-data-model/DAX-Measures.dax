@@ -1,34 +1,42 @@
 // ============================================================================
 // DAX MEASURES — MIGRASI DATA MODEL LAPORAN STOCK OPNAME
-// v8: re-base ke "Sampel Baru.xlsx" (Sep-2026) — TIDAK ADA perubahan
-// measure; seluruh catatan v7 tetap berlaku (basis M baru membawa
-// refactor P0-3 user + query "Errors in ..." — tidak menyentuh DAX).
+// v9: F_Deviasi ber-skema 10 KOLOM LONG VERTIKAL (emisi 66 baris per
+// item-hari: 1 baris hasil + 10 baris konteks). TIDAK ADA perubahan
+// measure — [Akumulasi] tetap SUM(F_Deviasi[Value]): baris konteks
+// bernilai Value=null dan NULL DIABAIKAN oleh SUM, sehingga angka
+// pivot & [Akumulasi] 100% paritas dengan v8 (tervalidasi 18.972/18.972).
 // ----------------------------------------------------------------------------
-// UPDATE (double-click parity): F_Deviasi kini ber-skema 18 KOLOM —
-// replika persis output query lama "RFC_Rekap Mentah [CEK DEVIASI] Raw"
-// (SO_KEMARIN, WASTE, TRIAL, SUSUT, STOCK AWAL, BARANG MASUK, BARANG
-// KELUAR, BOM, Stock Seharusnya, SO, 6 metrik (5 + COM v7), Keterangan,
-// Indikasi semuanya KOLOM tabel). Akibatnya kebutuhan measure menyusut drastis:
+// UPDATE (v9 — kartu drill 11 baris): F_Deviasi kini ber-skema 10 KOLOM:
+//   KATEGORI | NAMA BARANG | JENIS | SATUAN | Attribute | METRIK |
+//   Value | RINCIAN | Keterangan | Indikasi
+// Per (item, hari, JENIS) = 11 baris: 1 baris ANALISIS (METRIK=null,
+// Value=nilai metrik) + 10 baris KONTEKS (METRIK=label SO_KEMARIN …
+// TRIAL, Value=null, RINCIAN=nilai). Total 208.692 baris. Akibatnya:
 //
 //   - Pivot CEK DEVIASI HARIAN : TIDAK PERLU MEASURE APA PUN.
 //     ROWS    : F_Deviasi[KATEGORI] > [NAMA BARANG] > [JENIS] > [SATUAN]
 //     COLUMNS : F_Deviasi[Attribute]
-//     VALUES  : F_Deviasi[Value]  (Sum of Value — persis pivot sampel)
-//     DOUBLE-CLICK sel nilai -> sheet detail 18 kolom, sama seperti
-//     file sampel (urutan identik dgn pivot cache lama).
+//     VALUES  : F_Deviasi[Value]  (Sum of Value — persis pivot sampel;
+//               baris konteks Value=null otomatis tak menambah sum)
+//     DOUBLE-CLICK sel nilai -> KARTU DRILL 11 BARIS KE BAWAH (v9):
+//     1 baris hasil + 10 baris rincian konteks utk item×hari×JENIS itu
+//     (sebelumnya v8: 1 baris × 18 kolom ke samping).
 //     v7: JENIS memuat 6 nilai — 1.DEVIASI, 2.WASTE, 3.SUSUT, 4.TRIAL,
 //     5.LOSS/SURPLUS, 6.PEMAKAIAN (COM) (baris hitung COM di F_Deviasi,
 //     rumus produksi: COM = SO kemarin + BM - BK - SO, hari-1 = STOK
 //     AWAL; identitas cek: COM = BOM - 1.DEVIASI). COM tampil otomatis
 //     sebagai baris di pivot CEK DEVIASI HARIAN, dan [Akumulasi] di
 //     bawah otomatis meng-akumulasi COM pada konteks baris COM.
+//     v9: kolom Indikasi kini KODE ringkas (R1+cek, R2, R3, R3+BM,
+//     WST-penuh/sebagian/lebih, NOISE, R4+, R5-, R0, COM<0-flag —
+//     legenda di PANDUAN-MIGRASI.md seksi "LEGENDA INDIKASI v9").
 //
 //   - Pivot AKUMULASI          : cukup 1 measure [Akumulasi] di bawah.
 //
 //   - Measure generasi-1 (SO, Barang Masuk, ..., Nilai Metric,
 //     Akumulasi Metric, Keterangan, Indikasi) kini OBSOLETE:
 //     JENIS sudah tidak berisi label sumber (SO/STOCK AWAL/...)
-//     melainkan label metrik (1.DEVIASI..5.LOSS/SURPLUS), sehingga
+//     melainkan label metrik (1.DEVIASI..6.PEMAKAIAN (COM)), sehingga
 //     rumus-rumus itu tidak lagi bermakna. Hapus bila pernah
 //     dipasang (Power Pivot > Measures > Manage > Delete).
 //

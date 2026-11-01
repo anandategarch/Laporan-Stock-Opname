@@ -606,3 +606,69 @@ bukan perubahan logika — dibuktikan jumlah baris/domain/known-fix yang
 identik (15.810/3.162/45/9 di F_Deviasi; 1.199/37.169/3.131/3.091/9/31
 di F_HasilSO). Temuan 3 lapis waktu didokumentasikan supaya user tidak
 kaget melihat selisih kecil sebelum Refresh All.
+
+---
+
+## LAMPIRAN 9 — v9: F_DEVIASI EMISI LONG VERTIKAL (KARTU DRILL 11 BARIS) + INDIKASI KODE BARU
+
+### Latar
+
+Audit logika kolom `Indikasi` buatan user (`audit_indikasi_v2.py`, basis cache3
+lebar ter-dedup) menemukan celah: **204 baris COM<0 tanpa indikasi**, ±400 baris
+deviasi negatif yang sepenuhnya/sebagian dijelaskan Waste+Susut+Trial namun
+dilabeli "Barang Keluar belum tercatat", **93 kejadian R1 dengan BK/BOM>0**
+(SO naik padahal ada pemakaian tercatat), **7 R3 dengan Barang Masuk>0**, dan
+1 baris deviasi 0,18 (noise pembulatan). Simulasi revisi
+(`simulasi_indikasi_v9.py`): **975 baris** berganti label. Desain lanjut
+(`simulasi_emisi_v9.py` + benchmark `simulasi_fast_v9.py`) memutuskan label
+baru ditampilkan dalam **format long vertikal**: tiap (item × hari × JENIS)
+diwakili 11 baris (1 hasil + 10 konteks berlabel) agar kartu drill mudah dibaca
+ke bawah — varian **FAST metric-major** dipilih (66× lebih sedikit closure per
+elemen; multiset identik dengan varian interleaved).
+
+### Perubahan desain (hanya blok `F_Deviasi`; 44 query lain byte-identical)
+
+| Aspek | v8 | v9 |
+|---|---|---|
+| Skema | 18 kolom lebar | **10 kolom**: KATEGORI, NAMA BARANG, JENIS, SATUAN, Attribute, METRIK, Value, RINCIAN, Keterangan, Indikasi |
+| Baris | 18.972 (3.162 item-hari × 6 JENIS) | **208.692** (3.162 × 66 = 6 JENIS × [1 analisis + 10 konteks]) |
+| Konteks (SO_KEMARIN, BM, BK, BOM, STOK SEHARUSNYA, SO, STOCK AWAL, WASTE, SUSUT, TRIAL) | kolom lebar horizontal | **baris konteks** (METRIK=label, RINCIAN=nilai, Value=null) |
+| Indikasi | kalimat panjang | **kode ringkas**: R1+cek, R2, R3, R3+BM, WST-penuh/sebagian/lebih, NOISE, R4+, R5-, R0, COM<0-flag |
+| Keterangan | kalimat | **tetap** (logika tidak berubah) |
+| Double-click pivot | 1 baris × 18 kolom | **kartu 11 baris ke bawah** |
+| Emisi M | unpivot kolom metrik | **Table.FromColumns + List.Repeat/List.Combine C-level** (CtxPerDay 1× per grup, disalin 6 blok JENIS) |
+
+### Hasil validasi (`validate_fdeviasi_v9.py` — SEMUA LULUS)
+
+| Cek | Hasil |
+|---|---|
+| CEK 1 kolom | 10 kolom sesuai desain; JENIS_METRICS 6 label; CTX_LABELS 10 label urut |
+| CEK 2 struktur | **208.692 baris** (18.972 analisis + 189.720 konteks); tiap blok = 1 analisis + 10 konteks urut CTX; 102 item × 31 hari; 0 blok cacat |
+| CEK 3 nilai vs cache3 | **15.765 persis + 45 known-fix hari-1, 0 mismatch, 0 extra** (analisis Value + 10 konteks + Keterangan dibandingkan per baris cache3) |
+| CEK 4 Indikasi | distribusi perubahan **975** — persis tabel target: 376 WST-sebagian, 178+178 R1+cek, 204 COM<0-flag, 23 WST-lebih, 7+7 R3+BM, 1 WST-penuh, 1 NOISE; **0 label salah** |
+| CEK 5 COM | identitas COM = BOM − 1.DEVIASI vs angka asli cache3: **3.153 persis + 9 known-fix**, 0 anomali/orphan |
+| CEK 6 paritas | Sum of Value per (item,hari,JENIS) **18.972/18.972**; [Akumulasi] running-total **18.972/18.972** — angka pivot 100% identik v8 |
+| CEK 7 anchor M | emisi FAST utuh; langkah v8 (MetricCols/Unpivot/GetVal/kolom lebar) dihapus; **F_HasilSO & Metric identik HEAD**; 45 query; basis re-base v8 utuh |
+
+Contoh kartu drill (double-click `ARANG BAKARAN` hari 5, JENIS 1.DEVIASI):
+1 baris hasil Value −79.983 (Keterangan "SO lebih sedikit…", Indikasi `R3+BM`)
++ 10 baris konteks: SO_KEMARIN 465.440, BARANG MASUK 50.000, BARANG KELUAR 0,
+BOM 0, STOK SEHARUSNYA 515.440, SO 435.457, STOCK AWAL 0, WASTE 0, SUSUT 0,
+TRIAL 0.
+
+Regresi: `validate_fhasilso_v8.py` LULUS (F_HasilSO tak tersentuh; D1c kini
+memverifikasi perubahan F_Deviasi = emisi v9, bukan perubahan diam-diam);
+`validate_v8.py` struktur workbook **66/66 LULUS** pada deliverable hasil
+rebuild (`build_new_xlsx_v9.py`; Section1.m tertanam byte-exact).
+
+### Konsekuensi bagi user
+
+- Angka pivot CEK DEVIASI HARIAN / AKUMULASI / PIVOT HASIL SO: **tidak berubah
+  1 sel pun** (baris konteks `Value=null` diabaikan SUM & [Akumulasi]).
+- Double-click: kini **11 baris vertikal** (lebih mudah dibaca); v8 sebelumnya
+  18 kolom horizontal.
+- Kolom Indikasi: **kode** — lihat PANDUAN-MIGRASI.md seksi "LEGENDA INDIKASI
+  v9" (termasuk pemetaan dari kalimat lama + daftar 975 perubahan).
+- Upgrade: PANDUAN "UPGRADE" Sub-A (paste `F_Deviasi` v9 dari
+  `so-surgery/updates/new_fdeviasi_v9.m`, ± 3 menit; `Metric`/`F_HasilSO`
+  tidak perlu disentuh).

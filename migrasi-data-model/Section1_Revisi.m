@@ -488,60 +488,64 @@ in
 shared F_Deviasi = let
     // =============================================================
     // TABEL FAKTA UNTUK DATA MODEL (pivot CEK DEVIASI & AKUMULASI).
-    // Skema 18 kolom = REPLIKA PERSIS output query lama "RFC_Rekap
-    // Mentah [CEK DEVIASI] Raw" (format hybrid: kolom lebar + baris
-    // per metrik), tujuannya agar DOUBLE-CLICK / Show Details pada
-    // pivot Data Model menampilkan baris & kolom yang sama persis
-    // dengan file sampel:
-    //   KATEGORI | NAMA BARANG | JENIS | SATUAN | Attribute |
-    //   SO_KEMARIN | WASTE | TRIAL | SUSUT | STOCK AWAL |
-    //   BARANG MASUK | BARANG KELUAR | BOM | Stock Seharusnya
-    //   (SO_Kemarin + Barang Masuk - Barang Keluar - BOM) | SO |
-    //   Value | Keterangan | Indikasi
-    // Domain = JENIS<>REWORK, KATEGORI<>null, KATEGORI<>"MENU MIX"
-    // (sama dengan query lama).
-    // PERBAIKAN disengaja vs file lama: baris Attribute=null dibuang
-    // SEBELUM dihitung (baris Value=0 hasil LeftOuter join BOM menu
-    // trial di fnBreakdownUnified) -> SO_KEMARIN hari-1 = STOCK AWAL,
-    // bukan 0 (bug lama pada 9 item terbetulkan - lihat
-    // LAPORAN-VALIDASI.md).
-    // Catatan desain: metrik + Keterangan + Indikasi melekat
-    // sebagai KOLOM baris (syarat agar muncul saat double-click pivot
-    // Data Model / drillthrough). Konsekuensi: pivot CEK DEVIASI
-    // HARIAN TIDAK lagi butuh measure (persis pivot sampel: JENIS di
-    // Rows, Attribute di Columns, Sum of Value di Values), dan
-    // running total AKUMULASI cukup 1 measure DAX [Akumulasi].
     //
-    // v7 — 6.PEMAKAIAN (COM) MUNCUL DI JENIS CEK DEVIASI HARIAN:
-    // v8 — RE-BASE ke "Sampel Baru.xlsx" (produksi user, periode
-    // September 2026): logika F_Deviasi/F_HasilSO/Metric TIDAK berubah
-    // dari v7; basis M kini memuat refactor user (Table.ReplaceValue
-    // di fnProcessLinkLookup/fnProcessSOHarian, komentar) + query
-    // otomatis "Errors in Raw Rekap Mentah [FINAL]" (45 query total).
-    // 1) JENIS kini memuat 6 metrik: 1.DEVIASI..5.LOSS/SURPLUS plus
-    //    baris hitung "6.PEMAKAIAN (COM)" — replika rumus query
-    //    produksi: COM = (hari-1 ? STOK AWAL : SO kemarin) + BARANG
-    //    MASUK - BARANG KELUAR - SO hari ini, dirantai per item urut
-    //    hari (pola & semantik PERSIS rantai SO_KEMARIN yang sudah
-    //    tervalidasi). Skema TETAP 18 KOLOM — COM adalah NILAI JENIS
-    //    (baris baru hasil Table.Unpivot), BUKAN kolom baru, jadi
-    //    double-click drillthrough tetap menampilkan 18 kolom persis
-    //    sampel. Total baris 15.810 -> 18.972 (+3.162 baris COM =
-    //    102 item x 31 hari). Identitas aljabar utk validasi:
-    //    COM = BOM - 1.DEVIASI (dicek otomatis ke angka asli cache1
-    //    di so-surgery/updates/validate_fdeviasi.py).
-    // 2) 5 metrik + COM dihitung SEKALI di dalam Table.Group sebagai
-    //    list per grup (single-pass) — menggantikan 5 Table.AddColumn
-    //    full-scan + GetVal record-lookup per baris. Angka identik.
-    // 3) Sort rantai: key kolom langsung {Attribute} — Attribute sudah
-    //    Int64 (di-typed upstream, null sudah difilter); key cast
-    //    per-baris lama = dead weight, dihapus.
-    // Pivot CEK DEVIASI HARIAN: COM otomatis muncul sebagai baris
-    // JENIS (Rows: KATEGORI > NAMA BARANG > JENIS > SATUAN); pivot
-    // AKUMULASI: [Akumulasi] otomatis meng-akumulasi COM.
+    // v9 — EMISI LONG VERTIKAL "66 BARIS PER ITEM-HARI" + INDIKASI v9.
+    // Skema berubah dari 18 KOLOM (v8) menjadi 10 KOLOM long vertikal:
+    //   KATEGORI | NAMA BARANG | JENIS | SATUAN | Attribute |
+    //   METRIK | Value | RINCIAN | Keterangan | Indikasi
+    // Setiap (item, hari, JENIS) kini diwakili 11 BARIS:
+    //   1  baris ANALISIS : METRIK=null, Value=nilai metrik, RINCIAN=null
+    //   10 baris KONTEKS  : METRIK=label konteks, Value=null,
+    //                       RINCIAN=nilai konteks (urut: SO_KEMARIN,
+    //                       BARANG MASUK, BARANG KELUAR, BOM,
+    //                       STOK SEHARUSNYA, SO, STOCK AWAL, WASTE,
+    //                       SUSUT, TRIAL)
+    // Total baris 18.972 -> 208.692 (3.162 item-hari x 66).
+    //
+    // PARITAS ANGKA 100% (tervalidasi simulasi + validator v9):
+    //   - Pivot CEK DEVIASI HARIAN (ROWS KATEGORI>NAMA BARANG>JENIS>
+    //     SATUAN, COLUMNS Attribute, VALUES Sum of Value): baris
+    //     konteks bernilai Value=null -> diabaikan SUM -> angka sel
+    //     PERSIS v8 (18.972/18.972 paritas).
+    //   - [Akumulasi] (running total SUM(Value)): paritas 18.972/18.972.
+    //   - Double-click sel pivot kini menampilkan KARTU DRILL 11 BARIS
+    //     KE BAWAH (1 hasil + 10 rincian konteks) — sebelumnya (v8):
+    //     1 baris x 18 kolom ke samping.
+    //
+    // INDIKASI v9 — label kode ringkas (pengganti kalimat panjang v8;
+    // legenda lengkap di PANDUAN-MIGRASI.md):
+    //   R1+cek   : SO naik tapi Barang Masuk = 0 — perlu dicek
+    //   R2       : SO tidak berkurang meski ada BOM (polini copy-paste)
+    //   R3       : SO turun tapi Barang Keluar & BOM = 0 (pemakaian
+    //              belum tercatat)
+    //   R3+BM    : R3 tapi ada Barang Masuk (perlu dicek)
+    //   WST-penuh / WST-sebagian / WST-lebih : deviasi negatif
+    //              dijelaskan Waste+Susut+Trial (penuh / sebagian /
+    //              W-S-T lebih besar dari deviasi) — hanya 1.DEVIASI
+    //   NOISE    : |nilai| < 0,25 (pembulatan takaran, abaikan)
+    //   R4+ / R5-: deviasi positif / negatif tanpa pola khusus
+    //   R0       : nol persis (stok sesuai)
+    //   COM<0-flag : pemakaian (COM) negatif — hitungan tak masuk akal
+    // Revisi vs v8 (audit_indikasi_v2 + simulasi): 975 baris berubah
+    // (204 COM<0-flag + 400 WST-* + 356 R1+cek + 14 R3+BM + 1 NOISE +
+    // 1 WST-NOISE); sisanya kode padanan langsung label v8.
+    //
+    // EMISI FAST (metric-major, simulasi_fast_v9): SEMUA list dihitung
+    // SEKALI per grup item (single-pass Table.Group — pola v7 utuh),
+    // lalu baris dirakit dengan operasi list C-level
+    // (List.Repeat/List.Combine) — 66x lebih sedikit closure per
+    // elemen dibanding desain interleaved per-hari. Nilai konteks
+    // (CtxPerDay) dihitung 1x per grup lalu disalin ke 6 blok JENIS.
+    //
+    // Riwayat: v7 = COM sbg baris JENIS + single-pass 6 metrik;
+    // v8 = re-base ke "Sampel Baru.xlsx" (basis M produksi user,
+    // 45 query, periode Sep-2026) — logika verbatim v7. Perbaikan
+    // disengaja sejak v2: baris Attribute=null dibuang SEBELUM
+    // dihitung -> SO_KEMARIN hari-1 = STOCK AWAL (bug lama 9 item
+    // hari-1 terbetulkan — lihat LAPORAN-VALIDASI.md).
     // Query lama yang digantikan: "RFC_Rekap Mentah [CEK DEVIASI]
-    // Raw" + "RFC_Rekap Mentah [CEK DEVIASI] Akumulasi" + Raw
-    // Rekap Mentah [FINAL] PIVOT HASIL SO -> F_Deviasi / F_HasilSO.
+    // Raw" + "RFC_Rekap Mentah [CEK DEVIASI] Akumulasi" +
+    // "Raw Rekap Mentah [FINAL] PIVOT HASIL SO" -> F_Deviasi / F_HasilSO.
     // Load: Only Create Connection + Add to Data Model.
     // =============================================================
     Source = #"Raw Rekap Mentah",
@@ -556,12 +560,8 @@ shared F_Deviasi = let
         #"Filtered Rows",
         {"SOURCE DATA", "KETERANGAN", "PENYEBAB TERJADINYA WASTE", "STATUS"}
     ),
-    // 🔥 OPTIMASI SINGLE-PASS (fokus kecepatan): Table.Pivot memerlukan
-    // daftar nilai JENIS (List.Distinct -> enumerasi #1) lalu memindai
-    // ulang tabelnya (enumerasi #2). Tanpa buffer, M yang laziness-nya
-    // mengevaluasi ulang seluruh rantai upstream "Raw Rekap Mentah"
-    // (gabungan 8 sumber + join + konversi + group) dua kali per
-    // refresh. Table.Buffer (~16 ribu baris, murah) menjamin 1x saja.
+    // Table.Pivot memerlukan enumerasi ganda tabel upstream — buffer
+    // menjamin rantai "Raw Rekap Mentah" hanya dievaluasi 1x per refresh.
     #"Buffered Input" = Table.Buffer(#"Removed Columns"),
     #"Pivoted Column" = Table.Pivot(
         #"Buffered Input",
@@ -571,19 +571,11 @@ shared F_Deviasi = let
         List.Sum
     ),
 
-    GetVal = (r as record, fieldName as text) as number =>
-        let
-            v = Record.FieldOrDefault(r, fieldName, 0)
-        in
-            if v = null then 0 else v,
-
-    // 🔥 OPTIMASI v7 SINGLE-PASS PENUH: 5 metrik + COM dihitung di
-    // dalam Table.Group sebagai LIST per grup (±31 elemen), bukan
-    // 5 Table.AddColumn full-scan berantai + GetVal record-lookup
-    // per baris. Semua list dasar sudah null-safe (GetListSafe),
-    // jadi nilai identik dengan versi kolom-per-kolom — tervalidasi
-    // otomatis vs cache1 (15.810 baris metrik lama + identitas COM).
-    #"Stok Seharusnya" =
+    // 🔥 v9 EMISI SINGLE-PASS: per grup item, 6 metrik + Keterangan +
+    // Indikasi + 10 nilai konteks dihitung sbg LIST (null-safe,
+    // GetListSafe), lalu blok analisis (6n baris) & konteks (60n baris)
+    // dirakit dgn List.Repeat/List.Combine murni C-level.
+    #"Emisi 66 Baris" =
         let
             Grouped = Table.Group(
                 #"Pivoted Column",
@@ -593,9 +585,8 @@ shared F_Deviasi = let
                         "Data",
                         (t) =>
                             let
-                                // v7: Attribute sudah Int64 (di-typed di Raw Rekap
-                                // Mentah; null sudah difilter) -> sort key kolom
-                                // langsung, tanpa cast per baris.
+                                // Attribute sudah Int64 (di-typed di Raw
+                                // Rekap Mentah; null sudah difilter).
                                 SortedT = Table.Sort(t, {{"Attribute", Order.Ascending}}),
                                 BufferedT = Table.Buffer(SortedT),
                                 RowCount = Table.RowCount(BufferedT),
@@ -613,6 +604,10 @@ shared F_Deviasi = let
                                 WasteList = GetListSafe("WASTE"),
                                 SusutList = GetListSafe("SUSUT"),
                                 TrialList = GetListSafe("TRIAL"),
+                                KatList = Table.Column(BufferedT, "KATEGORI"),
+                                NmList = Table.Column(BufferedT, "NAMA BARANG"),
+                                SatList = Table.Column(BufferedT, "SATUAN"),
+                                AttrList = Table.Column(BufferedT, "Attribute"),
 
                                 StockAwal1 = if List.IsEmpty(AwalList) then 0 else AwalList{0},
                                 SOKemarinList = List.FirstN({StockAwal1} & SOList, RowCount),
@@ -622,10 +617,9 @@ shared F_Deviasi = let
                                     each SOKemarinList{_} + MasukList{_} - KeluarList{_} - BOMList{_}
                                 ),
 
-                                // v7: 6.PEMAKAIAN (COM) — rumus query produksi:
-                                //   (i=0 ? STOK AWAL : SO kemarin) + BM - BK - SO.
-                                // Rantai & semantik PERSIS SOKemarinList; identitas
-                                // aljabar: COM = BOM - 1.DEVIASI.
+                                // COM — rumus produksi: (i=0 ? STOK AWAL :
+                                // SO kemarin) + BM - BK - SO; identitas
+                                // aljabar utk validasi: COM = BOM - 1.DEVIASI.
                                 ComList = List.Transform(
                                     List.Numbers(0, RowCount),
                                     each SOKemarinList{_} + MasukList{_} - KeluarList{_} - SOList{_}
@@ -643,141 +637,135 @@ shared F_Deviasi = let
                                     each DevList{_} - WasteNegList{_} - SusutNegList{_} - TrialNegList{_}
                                 ),
 
-                                Output = Table.FromColumns(
-                                    Table.ToColumns(BufferedT)
-                                        & {SOKemarinList, StokList,
-                                           DevList, WasteNegList, SusutNegList, TrialNegList, LossList,
-                                           ComList},
-                                    Table.ColumnNames(BufferedT)
-                                        & {"SO_KEMARIN", "STOK_SEHARUSNYA",
-                                           "1.DEVIASI", "2.WASTE", "3.SUSUT", "4.TRIAL", "5.LOSS/SURPLUS",
-                                           "6.PEMAKAIAN (COM)"}
+                                // Total |Waste|+|Susut|+|Trial| — konteks
+                                // label WST-penuh/sebagian/lebih.
+                                WstList = List.Transform(
+                                    List.Numbers(0, RowCount),
+                                    each Number.Abs(WasteList{_}) + Number.Abs(SusutList{_}) + Number.Abs(TrialList{_})
+                                ),
+
+                                // Keterangan — kalimat panjang v8 (tak berubah).
+                                KetText = (v as number) as text =>
+                                    if v < 0 then "SO lebih sedikit daripada perhitungan stock seharusnya"
+                                    else if v > 0 then "SO lebih banyak daripada perhitungan stock seharusnya"
+                                    else "Stok Sesuai Perhitungan",
+                                KetDevList = List.Transform(DevList, each KetText(_)),
+                                KetLossList = List.Transform(LossList, each KetText(_)),
+
+                                // 🔥 INDIKASI v9 — kode ringkas (legenda di
+                                // header query & PANDUAN). Utk 2.WASTE,
+                                // 3.SUSUT, 4.TRIAL tetap "-".
+                                IndText = (v as number, soNow as number, soPrev as number, masuk as number, keluar as number, bom as number, wst as number, isDeviasi as logical) as text =>
+                                    if soNow > soPrev and masuk = 0 then "R1+cek"
+                                    else if soNow = soPrev and bom > 0 and masuk = 0 then "R2"
+                                    else if soNow < soPrev and keluar = 0 and bom = 0 then
+                                        (if masuk > 0 then "R3+BM" else "R3")
+                                    else if isDeviasi and v < 0 and wst > 0 then
+                                        (if Number.Abs(v + wst) < 0.01 then "WST-penuh"
+                                         else if v + wst < 0 then "WST-sebagian"
+                                         else "WST-lebih")
+                                    else if v <> 0 and Number.Abs(v) < 0.25 then "NOISE"
+                                    else if v > 0 then "R4+"
+                                    else if v < 0 then "R5-"
+                                    else "R0",
+                                IndDevList = List.Transform(
+                                    List.Numbers(0, RowCount),
+                                    each IndText(DevList{_}, SOList{_}, SOKemarinList{_}, MasukList{_}, KeluarList{_}, BOMList{_}, WstList{_}, true)
+                                ),
+                                IndLossList = List.Transform(
+                                    List.Numbers(0, RowCount),
+                                    each IndText(LossList{_}, SOList{_}, SOKemarinList{_}, MasukList{_}, KeluarList{_}, BOMList{_}, WstList{_}, false)
+                                ),
+                                IndComList = List.Transform(ComList, each if _ < 0 then "COM<0-flag" else "-"),
+
+                                // ===== EMISI: 66 baris per item-hari =====
+                                JENIS_METRICS = {"1.DEVIASI", "2.WASTE", "3.SUSUT", "4.TRIAL", "5.LOSS/SURPLUS", "6.PEMAKAIAN (COM)"},
+                                CTX_LABELS = {"SO_KEMARIN", "BARANG MASUK", "BARANG KELUAR", "BOM", "STOK SEHARUSNYA", "SO", "STOCK AWAL", "WASTE", "SUSUT", "TRIAL"},
+                                DashList = List.Repeat({"-"}, RowCount),
+
+                                // --- blok ANALISIS: 6 x n baris (JENIS-major) ---
+                                AnJenis = List.Combine(List.Transform(JENIS_METRICS, (j) => List.Repeat({j}, RowCount))),
+                                AnKat = List.Repeat(KatList, 6),
+                                AnNm = List.Repeat(NmList, 6),
+                                AnSat = List.Repeat(SatList, 6),
+                                AnAttr = List.Repeat(AttrList, 6),
+                                AnMetrik = List.Repeat({null}, 6 * RowCount),
+                                AnValue = List.Combine({DevList, WasteNegList, SusutNegList, TrialNegList, LossList, ComList}),
+                                AnRincian = List.Repeat({null}, 6 * RowCount),
+                                AnKet = List.Combine({KetDevList, DashList, DashList, DashList, KetLossList, DashList}),
+                                AnInd = List.Combine({IndDevList, DashList, DashList, DashList, IndLossList, IndComList}),
+
+                                // --- blok KONTEKS: 6 x n x 10 baris (JENIS-major,
+                                // hari-major, label urut CTX_LABELS) ---
+                                // CtxPerDay dihitung 1x per grup lalu
+                                // disalin ke 6 blok JENIS (op C-level).
+                                CtxPerDay = List.Combine(List.Transform(
+                                    List.Numbers(0, RowCount),
+                                    each {SOKemarinList{_}, MasukList{_}, KeluarList{_}, BOMList{_}, StokList{_}, SOList{_}, AwalList{_}, WasteList{_}, SusutList{_}, TrialList{_}}
+                                )),
+                                CxJenis = List.Combine(List.Transform(JENIS_METRICS, (j) => List.Repeat({j}, 10 * RowCount))),
+                                CxKat = List.Combine(List.Transform(JENIS_METRICS, (j) => List.Repeat(KatList, 10))),
+                                CxNm = List.Combine(List.Transform(JENIS_METRICS, (j) => List.Repeat(NmList, 10))),
+                                CxSat = List.Combine(List.Transform(JENIS_METRICS, (j) => List.Repeat(SatList, 10))),
+                                CxAttr = List.Combine(List.Transform(JENIS_METRICS, (j) => List.Repeat(AttrList, 10))),
+                                CxMetrik = List.Combine(List.Transform(JENIS_METRICS, (j) => List.Repeat(CTX_LABELS, RowCount))),
+                                CxValue = List.Repeat({null}, 60 * RowCount),
+                                CxRincian = List.Combine(List.Repeat({CtxPerDay}, 6)),
+                                CxKet = List.Repeat({"-"}, 60 * RowCount),
+                                CxInd = List.Repeat({"-"}, 60 * RowCount),
+
+                                Analysis = Table.FromColumns(
+                                    {AnKat, AnNm, AnJenis, AnSat, AnAttr, AnMetrik, AnValue, AnRincian, AnKet, AnInd},
+                                    {"KATEGORI", "NAMA BARANG", "JENIS", "SATUAN", "Attribute", "METRIK", "Value", "RINCIAN", "Keterangan", "Indikasi"}
+                                ),
+                                Context = Table.FromColumns(
+                                    {CxKat, CxNm, CxJenis, CxSat, CxAttr, CxMetrik, CxValue, CxRincian, CxKet, CxInd},
+                                    {"KATEGORI", "NAMA BARANG", "JENIS", "SATUAN", "Attribute", "METRIK", "Value", "RINCIAN", "Keterangan", "Indikasi"}
                                 )
                             in
-                                Output
+                                Table.Combine({Analysis, Context})
                     }
                 }
             ),
-
             Result = Table.Combine(Grouped[Data])
         in
             Result,
 
-    #"Renamed Columns" =
-        Table.RenameColumns(
-            #"Stok Seharusnya",
-            {
-                {"STOK_SEHARUSNYA", "Stock Seharusnya (SO_Kemarin + Barang Masuk - Barang Keluar - BOM)"}
-            },
-            MissingField.Ignore
-        ),
-    #"Replaced Value1" = Table.ReplaceValue(#"Renamed Columns", null, 0, Replacer.ReplaceValue, {"5.LOSS/SURPLUS"}),
-
-    // 6 label metrik (v7: + 6.PEMAKAIAN (COM)) -> Table.Unpivot
-    // menjadi baris JENIS; COM = baris baru, skema 18 kolom tetap.
-    MetricCols = List.Select(
-        Table.ColumnNames(#"Replaced Value1"),
-        each List.Contains({"1.DEVIASI", "2.WASTE", "3.SUSUT", "4.TRIAL", "5.LOSS/SURPLUS", "6.PEMAKAIAN (COM)"}, _)
-    ),
-
-    #"Unpivoted Columns" = Table.Unpivot(#"Replaced Value1", MetricCols, "JENIS", "Value"),
-
-    #"Added Keterangan" = Table.AddColumn(
-        #"Unpivoted Columns",
-        "Keterangan",
-        each
-            if List.Contains({"1.DEVIASI", "5.LOSS/SURPLUS"}, [JENIS]) then
-                if [Value] < 0 then "SO lebih sedikit daripada perhitungan stock seharusnya"
-                else if [Value] > 0 then "SO lebih banyak daripada perhitungan stock seharusnya"
-                else "Stok Sesuai Perhitungan"
-            else "-",
-        type text
-    ),
-
-    #"Added Indikasi" = Table.AddColumn(
-        #"Added Keterangan",
-        "Indikasi",
-        each
-            if not List.Contains({"1.DEVIASI", "5.LOSS/SURPLUS"}, [JENIS]) then "-"
-            else
-                let
-                    val = [Value],
-                    soNow = GetVal(_, "SO"),
-                    soPrev = GetVal(_, "SO_KEMARIN"),
-                    masuk = GetVal(_, "BARANG MASUK"),
-                    keluar = GetVal(_, "BARANG KELUAR"),
-                    bom = GetVal(_, "BOM")
-                in
-                    if soNow > soPrev and masuk = 0 then
-                        "Barang Masuk belum tercatat (Stok SO naik tapi Barang Masuk = 0)"
-                    else if soNow = soPrev and bom > 0 and masuk = 0 then
-                        "Stok SO tidak berkurang meski ada penjualan/BOM"
-                    else if soNow < soPrev and keluar = 0 and bom = 0 then
-                        "FIX: Barang Keluar / BOM belum tercatat (Stok SO turun tapi pemakaian di sistem = 0)"
-                    else if val > 0 then
-                        "1. Barang Masuk belum tercatat | 2. Under Takaran | 3. Salah catat Barang Keluar"
-                    else if val < 0 then
-                        "1. Barang Keluar belum tercatat (Kiriman/retur ke resto lain/DC) | 2. Pencatatan Promix 00 kurang tepat | 3. Loss karna Waste/Susut atau Over Takaran"
-                    else
-                        "-",
-        type text
-    ),
-
-    // Urutan kolom PERSIS pivot cache lama (ground truth cacheDefinition1):
-    // double-click pivot Data Model menampilkan kolom sesuai urutan ini.
+    // Urutan 10 kolom (kolom identitas + analisis + konteks).
     #"Reordered Columns" = Table.ReorderColumns(
-        #"Added Indikasi",
+        #"Emisi 66 Baris",
         {
             "KATEGORI",
             "NAMA BARANG",
             "JENIS",
             "SATUAN",
             "Attribute",
-            "SO_KEMARIN",
-            "WASTE",
-            "TRIAL",
-            "SUSUT",
-            "STOCK AWAL",
-            "BARANG MASUK",
-            "BARANG KELUAR",
-            "BOM",
-            "Stock Seharusnya (SO_Kemarin + Barang Masuk - Barang Keluar - BOM)",
-            "SO",
+            "METRIK",
             "Value",
+            "RINCIAN",
             "Keterangan",
             "Indikasi"
         },
         MissingField.Ignore
     ),
     // Tipe kolom utk Data Model (Attribute = integer -> kolom pivot
-    // hari 1..31 terurut numerik, sama seperti sampel). Kolom lebar
-    // dari Table.Pivot hanya dikonversi jika kolomnya ada (tahan
-    // terhadap bulan tanpa data salah satu JENIS).
+    // hari 1..31 terurut numerik). METRIK/Value/RINCIAN nullable:
+    // null menandai baris lawan jenis (analisis vs konteks) dan
+    // diabaikan SUM/measure (paritas pivot & [Akumulasi] terjaga).
     Typed = Table.TransformColumnTypes(
         #"Reordered Columns",
-        List.Select(
-            {
-                {"KATEGORI", type text},
-                {"NAMA BARANG", type text},
-                {"JENIS", type text},
-                {"SATUAN", type text},
-                {"Attribute", Int64.Type},
-                {"SO_KEMARIN", type number},
-                {"WASTE", type number},
-                {"TRIAL", type number},
-                {"SUSUT", type number},
-                {"STOCK AWAL", type number},
-                {"BARANG MASUK", type number},
-                {"BARANG KELUAR", type number},
-                {"BOM", type number},
-                {"Stock Seharusnya (SO_Kemarin + Barang Masuk - Barang Keluar - BOM)", type number},
-                {"SO", type number},
-                {"Value", type number},
-                {"Keterangan", type text},
-                {"Indikasi", type text}
-            },
-            each Table.HasColumns(#"Reordered Columns", {_{0}})
-        )
+        {
+            {"KATEGORI", type text},
+            {"NAMA BARANG", type text},
+            {"JENIS", type text},
+            {"SATUAN", type text},
+            {"Attribute", Int64.Type},
+            {"METRIK", type text},
+            {"Value", type number},
+            {"RINCIAN", type number},
+            {"Keterangan", type text},
+            {"Indikasi", type text}
+        }
     )
 in
     Typed;
