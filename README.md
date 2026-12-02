@@ -18,6 +18,22 @@ Power Query + Data Model (DAX).
 
 ## Riwayat versi (ringkas)
 
+- **v11** — **Indikasi bahasa sederhana untuk tim operasional** (diterapkan di
+  `SAMPEL 2.xlsx` + `Section1_Revisi.m`): semua kode v10 (`R1+cek`, `WST-*`,
+  `R5-`, dst.) diganti kalimat pendek yang langsung menyebut dugaan penyebab
+  paling kuat + tindakan konkret + angka bukti. Tiga sinyal statistik baru
+  dihitung per item dari 31 hari bulan berjalan: **waste di bawah biasanya**
+  (waste hari ini < ½ median hari-positif, syarat >= 5 hari waste — contoh:
+  "Kemungkinan WASTE belum diinput: stok kurang 3,000 dan waste hari ini 0
+  padahal biasanya sekitar 758 per hari"), **BM tidak terlihat di stok**
+  (BM > 0, pemakaian < ¼ BM, loss > ½ BM — contoh kasus nyata SELEDRI tgl 24:
+  "Barang Masuk 4,000,000 tidak terlihat di stok (stok sekarang 1,635) —
+  kemungkinan salah satuan atau barang belum diterima"), dan **biasanya
+  terpakai harian** (stok turun tanpa pemakaian padahal item laku harian —
+  dugaan penjualan belum tercatat). Klasifikasi & urutan cabang IDENTIK v10
+  (20 kasus uji paritas lulus; angka `Value` 100% tidak berubah — hanya teks
+  label; pipeline nilai & 44 query lain byte-identik). Legenda lengkap:
+  PANDUAN-MIGRASI.md "LEGENDA INDIKASI v11".
 - **v10.1** — **Hapus circular reference** di `SAMPEL 2.xlsx`: sel
   `INPUT BARANG MASUK!L167` berisi rumus array legacy `{=C167:L167}` (range
   mencakup selnya sendiri — sisa input tak sengaja, sudah ada sejak file asli).

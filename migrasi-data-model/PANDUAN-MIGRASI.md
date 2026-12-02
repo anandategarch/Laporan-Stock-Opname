@@ -27,7 +27,7 @@
 > `F_Deviasi` dari `Section1_Revisi.m` (Sub-A).
 > **Aktivasi:** buka `SAMPEL 2.xlsx` → **Data → Refresh All** (atau
 > CTRL+ALT+F5) → model terisi label v10 → double-click sel pivot untuk
-> melihat kartu 11 baris. Legenda lengkap: seksi **"LEGENDA INDIKASI v10"**.
+> melihat kartu 11 baris. Legenda lengkap: seksi **"LEGENDA INDIKASI v11"** (label kini kalimat sederhana siap-baca tim operasional).
 >
 > **📦 STATUS FILE (UPDATE v9 — `F_Deviasi` EMISI LONG VERTIKAL + INDIKASI BARU):**
 > deliverable **`Sampel Baru (Hasil Migrasi).xlsx`** kini memakai `F_Deviasi`
@@ -502,6 +502,62 @@ Kode dipilih ringkas agar mudah difilter/di-group di pivot:
 > Waste/Susut/Trial), 356 `R1+cek`, 14 `R3+BM`, 1 `NOISE`. Kalimat
 > **Keterangan** ("SO lebih sedikit/banyak daripada perhitungan …")
 > **TIDAK berubah**.
+
+## LEGENDA INDIKASI v11 (kolom `F_Deviasi[Indikasi]` — SAMPEL 2.xlsx)
+
+v11 menggantikan kode-kode v10 dengan **kalimat sederhana siap-baca untuk tim
+operasional**: langsung menyebut dugaan penyebab paling kuat + satu tindakan
+ konkret ("Cek/Lengkapi SHEET tanggal ini"), plus **angka bukti** di dalam
+kalimat (stok kemarin → sekarang, BM, waste hari ini vs biasanya). Klasifikasi
+kondisi & urutan cabang **identik v10** (angka `Value` 100% tidak berubah;
+hanya teks label + 3 sinyal statistik baru).
+
+### Tiga sinyal statistik baru (dihitung per item dari 31 hari bulan itu)
+
+| Sinyal | Definisi | Makna untuk tim operasional |
+|---|---|---|
+| **Waste di bawah biasanya** (`wasteLow`) | waste hari ini < ½ × median waste positif item (item wajib punya ≥ 5 hari waste > 0 di bulan itu) | "Waste hari ini 0 padahal biasanya ±2 per hari" → kemungkinan besar waste **belum diinput**, bukan benar-benar tidak ada waste |
+| **BM tidak terlihat di stok** (`bmGhost`) | BM > 0, pemakaian (BK+BOM) < ¼ × BM, loss, dan \|loss\| > ½ × BM | BM besar masuk tapi stok tidak bertambah sesuai → kemungkinan **salah satuan** (mis. karton diinput sebagai gram) atau **barang belum diterima** |
+| **Biasanya terpakai harian** (`bomHabit`) | stok turun tanpa pemakaian tercatat, padahal median BOM positif item ≥ ... (≥ 5 hari BOM > 0) | pemakaian = 0 padahal item ini laku tiap hari → kemungkinan **penjualan belum tercatat/direkap** |
+
+### Katalog label v11 (menggantikan semua kode v10)
+
+| Pemicu (sama seperti v10) | Label v11 (contoh dengan angka) |
+|---|---|
+| SO naik, BM = 0 | "Stok naik dari 100 menjadi 200 tetapi tidak ada input Barang Masuk — kemungkinan BM belum diinput. Lengkapi INPUT BARANG MASUK tanggal ini." |
+| SO = kemarin, BOM > 0 | "Angka SO persis sama dengan kemarin (100) padahal ada pemakaian 50 — kemungkinan SO hanya di-copy. Hitung ulang SO di INPUT SO HARIAN." |
+| SO turun, pemakaian = 0, BM > 0 | "Stok turun dari 150 menjadi 50 padahal ada Barang Masuk 20 dan tidak ada pemakaian tercatat — kemungkinan Barang Keluar atau Waste belum diinput, atau BM dobel. Cek INPUT BARANG KELUAR, lalu INPUT BARANG MASUK." |
+| SO turun, pemakaian = 0, biasanya laku (bomHabit) | "Stok turun dari 150 menjadi 50 tanpa pemakaian tercatat — padahal biasanya terpakai sekitar 30 per hari. Kemungkinan penjualan belum tercatat. Cek sheet PENJUALAN, lalu INPUT BARANG KELUAR." |
+| SO turun, pemakaian = 0 (umum) | "Stok turun dari 150 menjadi 50 tanpa pemakaian tercatat — kemungkinan Barang Keluar, Waste, Susut, atau Trial belum diinput. Cek INPUT BARANG KELUAR, WASTE, SUSUT, TRIAL tanggal ini." |
+| Deviasi = W+S+T (penuh) | "Sudah jelas: selisih 72 disebabkan Waste+Susut+Trial 72 — bukan salah input. Tidak perlu dicari lagi." |
+| W+S+T > deviasi | "Waste+Susut+Trial tercatat 72, lebih besar dari selisih 10 — kemungkinan penimbangan waste ikut kemasan atau input kebesaran. Cek ulang penimbangan (gunakan berat bersih)." |
+| Loss + BM tidak terlihat (bmGhost) | "Barang Masuk 4,000,000 tidak terlihat di stok (stok sekarang 1,635) — kemungkinan salah satuan atau barang belum diterima. Cek INPUT BARANG MASUK tanggal ini." |
+| Loss + waste di bawah biasanya (wasteLow) | "Kemungkinan WASTE belum lengkap: hari ini hanya 5 padahal biasanya sekitar 758 per hari. Lengkapi INPUT WASTE dulu — sisa 2,245 baru dicari kalau waste sudah benar." / "Kemungkinan WASTE belum diinput: stok kurang 3,000 dan waste hari ini 0 padahal biasanya sekitar 758 per hari. Cek INPUT WASTE tanggal ini." |
+| Loss sebagian terjawab (umum) | "Selisih 11,052 baru terjawab sebagian oleh Waste+Susut+Trial 72 — masih ada 10,980 yang belum jelas. Cek INPUT BARANG KELUAR dan sheet PENJUALAN tanggal ini." |
+| Selisih < 0,25 | "Selisih sangat kecil (0.1) — kemungkinan pembulatan takaran. Tidak perlu ditindak." |
+| Surplus | "Stok fisik lebih 300 dari hitungan — kemungkinan BM belum diinput atau Barang Keluar/penjualan tercatat dobel. Cek INPUT BARANG MASUK dulu, lalu INPUT BARANG KELUAR." |
+| Loss (umum, baris 1.DEVIASI) | "Stok fisik kurang 300 dari hitungan — kemungkinan Barang Keluar atau penjualan belum tercatat, atau waste/susut/trial belum diinput. Cek INPUT BARANG KELUAR dan PENJUALAN, lalu WASTE/SUSUT/TRIAL." |
+| Loss (umum, baris 5.LOSS/SURPLUS) | "Loss 300 belum terjelaskan — kemungkinan Barang Keluar atau penjualan belum tercatat. Cek INPUT BARANG KELUAR dan sheet PENJUALAN tanggal ini." |
+| COM < 0 | "Pemakaian (COM) tercatat -5,000 (negatif) — tidak masuk akal. Kemungkinan BM belum diinput atau SO kelebihan hitung. Cek INPUT BARANG MASUK dan INPUT SO HARIAN tanggal ini." |
+| Nilai = 0 | "Sesuai — tidak ada masalah." |
+
+> **Catatan penting v11:**
+> - Prioritas dugaan di dalam satu cabang: **BM tidak terlihat > waste belum
+>   lengkap > dugaan umum** (paling spesifik dulu).
+> - `wasteLow` memakai **median hari positif** (bukan rata-rata) supaya tidak
+>   bias oleh satu hari waste ekstrem; syarat ≥ 5 hari positif agar klaim
+>   "biasanya" adil untuk item yang memang rutin waste.
+> - `bmGhost` hanya menyalakan kalau pemakaian tercatat kecil (< ¼ BM) —
+>   sehingga kasus "stok turun wajar karena terjual" tidak salah tuduh.
+> - Label memakai nilai absolut (tanpa tanda minus) supaya tidak membingungkan;
+>   arah sudah dijelaskan kata-katanya ("kurang"/"lebih"/"loss").
+> - Angka dalam label dibulatkan 2 desimal dengan pemisah ribuan (1,279 / 4,000,000).
+> - Kartu contoh di sheet tersembunyi (Sheet3 = SELEDRI tanggal 24 — kini
+>   menampilkan deteksi bmGhost: "Barang Masuk 4,000,000 tidak terlihat di
+>   stok…"; Detail1 = KECAP BAKSO tanggal 14 — label sebagian terjawab) adalah
+>   snapshot statis; angka live muncul saat Refresh All + double-click pivot.
+
+---
 
 ## LEGENDA INDIKASI v10 (kolom `F_Deviasi[Indikasi]` — SAMPEL 2.xlsx)
 

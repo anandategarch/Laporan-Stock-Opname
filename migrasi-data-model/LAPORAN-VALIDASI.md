@@ -672,3 +672,42 @@ rebuild (`build_new_xlsx_v9.py`; Section1.m tertanam byte-exact).
 - Upgrade: PANDUAN "UPGRADE" Sub-A (paste `F_Deviasi` v9 dari
   `so-surgery/updates/new_fdeviasi_v9.m`, ± 3 menit; `Metric`/`F_HasilSO`
   tidak perlu disentuh).
+
+---
+
+## Lampiran 10 — Validasi v11 (Indikasi bahasa sederhana tim operasional)
+
+**Perubahan:** semua kode label v10 diganti kalimat sederhana; 3 sinyal statistik
+baru per item (median hari-positif): `wasteLow` (waste < ½ × median, syarat >= 5
+hari positif), `bmGhost` (BM > 0 & pemakaian < ¼ × BM & loss > ½ × BM),
+`bomHabit` (median BOM positif saat pemakaian = 0). Label memuat angka bukti
+(abs, 2 desimal, pemisah ribuan).
+
+**Bukti validasi:**
+1. *Paritas klasifikasi:* 20 kasus uji (2 kasus nyata terverifikasi + 18
+   sintetis) — kode cabang v11 == v10 pada SEMUA kasus; urutan kondisi
+   level-atas identik, sehingga nilai `Value`/pivot 100% tidak berubah.
+2. *Pipeline nilai byte-identik:* diff Section1.m v10 → v11 hanya menyentuh
+   blok IndText, 2 call-site-nya, label COM, dan penambahan MedWstHabit/
+   MedBomHabit (List.Median sekali per grup item). Empat segmen pipeline nilai
+   (list sumber → AnalysisTable → ContextTable → Typed) + header F_Deviasi +
+   blok Typed + 44 query lain: **byte-identik**.
+3. *Kasus nyata 1 (SELEDRI tgl 24, data saat ini):* WASTE d24 direkonstruksi
+   dari input (IPT_Waste_BnP base+link 1279; susut/trial 0) == nilai kartu
+   drill Sheet3 (1279); SO 861→1635 & BM 4,000,000 == kartu. v11 mendeteksi
+   *bmGhost* → "Barang Masuk 4,000,000 tidak terlihat di stok (stok sekarang
+   1,635) — kemungkinan salah satuan atau barang belum diterima." (median
+   waste positif SELEDRI = 758 dari 12 hari positif — habit valid, tapi waste
+   d24 tidak rendah sehingga cabang bmGhost yang menang).
+4. *Kasus nyata 2 (KECAP BAKSO tgl 14, kartu Detail1):* wst=72 (TRIAL), BM
+   12,000 dengan pemakaian 13,752 → bukan bmGhost; hanya 1 hari waste positif
+   → tidak ada habit → label umum "Selisih 11,052 baru terjawab sebagian oleh
+   Waste+Susut+Trial 72 — masih ada 10,980 yang belum jelas…". (Kartu Detail1
+   adalah snapshot vintage lama — angka live September 2026 berbeda; label
+   kartu konsisten dengan angka kartu.)
+5. *Integritas workbook:* 193 part utuh, hanya 4 part berubah (DataMashup,
+   sharedStrings, sheet9, sheet6); XML valid; envelope DataMashup identik;
+   openpyxl load 31 sheet; fix circular reference v10.1 (L167) tetap utuh;
+   8.001 formula.
+6. *Snapshot drillthrough diperbarui:* J14 (Sheet3) & R4 (Detail1) menampilkan
+   teks v11 hasil simulasi port-Python persis dari M tertanam.
