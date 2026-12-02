@@ -1,6 +1,34 @@
 # PANDUAN MIGRASI — Perhitungan Berat ke Data Model
 ## Laporan Stock Opname (Full Power Query → Power Query + DAX)
 
+> **📦 STATUS FILE (UPDATE v10 — INDIKASI SELARAS MODUL PANDUAN STOCK OPNAME):**
+> **`SAMPEL 2.xlsx`** kini memakai `F_Deviasi` **v10**: kolom
+> **`Indikasi`** pada kartu drillthrough (double-click pivot CEK DEVIASI
+> HARIAN / AKUMULASI) direvisi agar **selaras Modul Panduan Stock Opname**
+> (dokumen internal Versi 2.1/2026): setiap label kini berformat
+> **`KODE | pola — dugaan penyebab (rujukan Kasus modul) | Cek pertama: SHEET`**
+> mengikuti kerangka **Tabel 17 Bab 8.8** (pola deviasi → dugaan penyebab →
+> tempat cek pertama) dan **Tabel 8 Bab 8.1** (arah dampak), dengan rujukan
+> **34 Kasus Bab 8** plus rumus inti **Bab 2.4** dan contoh analisa
+> **Bab 9.2**. Kode v9 tetap di depan (mudah difilter/di-group) dan tiap kode
+> punya **satu teks persis** (deterministik). Perbaikan substansi penting:
+> (1) baris `5.LOSS/SURPLUS` **tidak lagi menyalahkan waste/susut/trial**
+> ("Loss karna Waste/Susut" dihapus) karena menurut Bab 2.4 modul
+> *Loss/Surplus = Deviasi − Waste − Susut − Trial* — komponen itu SUDAH
+> diperhitungkan; (2) `Keterangan` baris `5.LOSS/SURPLUS` kini khusus
+> ("Loss/Surplus tak terjelaskan setelah dikurangi Waste, Susut, dan
+> Trial" — selaras Tabel 6 Bab 5.2); (3) setiap kode menyebut **tempat cek
+> pertama** sesuai modul (INPUT BARANG MASUK, INPUT SO HARIAN, INPUT BARANG
+> KELUAR, WASTE/SUSUT/TRIAL, sheet PENJUALAN). **Angka/Value TIDAK berubah
+> sedikit pun** — hanya teks label; logika & urutan kondisi identik v8/v9.
+> Diterapkan pada: **`SAMPEL 2.xlsx`** (query M di DataMashup + 2 snapshot
+> drillthrough: Sheet3 & Detail1) dan **`Section1_Revisi.m`**.
+> `Sampel Baru (Hasil Migrasi).xlsx` tetap v9 — upgrade dengan paste
+> `F_Deviasi` dari `Section1_Revisi.m` (Sub-A).
+> **Aktivasi:** buka `SAMPEL 2.xlsx` → **Data → Refresh All** (atau
+> CTRL+ALT+F5) → model terisi label v10 → double-click sel pivot untuk
+> melihat kartu 11 baris. Legenda lengkap: seksi **"LEGENDA INDIKASI v10"**.
+>
 > **📦 STATUS FILE (UPDATE v9 — `F_Deviasi` EMISI LONG VERTIKAL + INDIKASI BARU):**
 > deliverable **`Sampel Baru (Hasil Migrasi).xlsx`** kini memakai `F_Deviasi`
 > **v9**: skema berubah dari 18 kolom (lebar) menjadi **10 kolom long vertikal** —
@@ -474,6 +502,51 @@ Kode dipilih ringkas agar mudah difilter/di-group di pivot:
 > Waste/Susut/Trial), 356 `R1+cek`, 14 `R3+BM`, 1 `NOISE`. Kalimat
 > **Keterangan** ("SO lebih sedikit/banyak daripada perhitungan …")
 > **TIDAK berubah**.
+
+## LEGENDA INDIKASI v10 (kolom `F_Deviasi[Indikasi]` — SAMPEL 2.xlsx)
+
+Berlaku untuk baris JENIS `1.DEVIASI` dan `5.LOSS/SURPLUS` (JENIS lain & COM ≥ 0 = `-`).
+Format v10: **`KODE | pola — dugaan penyebab (rujukan Kasus/Tabel modul) | Cek pertama: SHEET`**
+mengikuti kerangka Tabel 17 Bab 8.8 modul. Kode tetap di depan sehingga mudah
+difilter/di-group; satu teks persis per kode (deterministik, tanpa angka dinamis —
+sisa loss tak terjelaskan dibaca langsung di baris `5.LOSS/SURPLUS`).
+
+| Kode v10 | Pola | Dugaan penyebab (rujukan modul) | Cek pertama |
+|---|---|---|---|
+| `R1+cek` | SO naik vs kemarin, BM = 0 | BM belum tercatat (Kasus 1); SO kemarin kurang hitung (Kasus 9); BK dicatat tapi barang belum keluar / cut-off (Kasus 14-17) | INPUT BARANG MASUK & INPUT SO HARIAN tanggal itu |
+| `R2` | SO = kemarin, BOM > 0, BM = 0 | angka SO di-copy dari kemarin / salah catat SO (terkait Kasus 9) | INPUT SO HARIAN tanggal itu |
+| `R3` | SO turun, BK = 0, BOM = 0, BM = 0 | BK/retur/mutasi belum tercatat (Kasus 3, 7); waste/susut/trial belum diinput (Kasus 19, 22, 23); penjualan kurang: kanal/Promix jam 4 (Kasus 26, 27); lokasi SO terlewat (Kasus 10) | INPUT BARANG KELUAR, WASTE BAHAN dan PACKAGING, SUSUT, TRIAL BAHAN, sheet PENJUALAN |
+| `R3+BM` | R3 tetapi BM > 0 | seperti R3 + BM dobel (Kasus 2) / barang kurang kirim (Kasus 5) | INPUT BARANG KELUAR & INPUT BARANG MASUK, lalu WASTE/SUSUT/TRIAL & sheet PENJUALAN |
+| `WST-penuh` | 1.DEVIASI < 0, deviasi + (W+S+T) = 0 (±0,01) | seluruh deviasi dijelaskan W+S+T — Loss/Surplus = 0, kasus selesai (Bab 9.2) | tidak perlu penelusuran |
+| `WST-sebagian` | 1.DEVIASI < 0, deviasi + (W+S+T) < 0 | sisa loss tak terjelaskan = baris 5.LOSS/SURPLUS — telusuri: BK belum tercatat (Kasus 3, 7); penjualan kurang (Kasus 26, 27); salah sub-satuan (Kasus 6, 8); pemakaian tanpa dokumen tester/komplen/mise en place (Kasus 23) | INPUT BARANG KELUAR & sheet PENJUALAN tanggal itu |
+| `WST-lebih` | 1.DEVIASI < 0, deviasi + (W+S+T) > 0 | waste bengkak — penimbangan ikut kemasan (Kasus 18) / over-recording W-S-T | WASTE BAHAN dan PACKAGING & penimbangan (tare/berat bersih) |
+| `NOISE` | nilai ≠ 0 dan \|nilai\| < 0,25 | pembulatan/takaran — abaikan | tidak perlu investigasi |
+| `R4+` | nilai > 0 (surplus) | BM belum tercatat (Kasus 1); BK dobel tercatat (Tabel 8); penjualan dobel/lebih besar (Tabel 8); SO dobel hitung/salah baca (Kasus 9, 11); salah sub-satuan (Kasus 6, 8); pada 1.DEVIASI bisa juga waste bengkak (Kasus 18) | INPUT BARANG MASUK & INPUT SO HARIAN tanggal itu |
+| `R5-` | nilai < 0 (loss) | BK/retur/mutasi belum tercatat (Kasus 3, 7); penjualan kurang: kanal/Promix jam 4 (Kasus 26, 27); BM dobel (Kasus 2); salah sub-satuan (Kasus 6, 8); lokasi SO terlewat (Kasus 10); pemakaian tanpa dokumen (Kasus 23); salah tanggal/cut-off (Kasus 14-17); pada 1.DEVIASI bisa juga W/S/T belum diinput (Kasus 19, 22) — **pada 5.LOSS/SURPLUS, W/S/T SUDAH diperhitungkan sehingga bukan dugaan (Bab 2.4)** | INPUT BARANG KELUAR, sheet PENJUALAN, INPUT SO HARIAN tanggal itu |
+| `R0` | nilai = 0 persis | stok sesuai perhitungan | — |
+| `COM<0-flag` | JENIS `6.PEMAKAIAN (COM)`, COM < 0 | BM belum tercatat (Kasus 1); SO over-count / hitung ulang fisik (Kasus 9, 11); retur/kiriman diterima tanpa dokumen | INPUT BARANG MASUK & INPUT SO HARIAN tanggal itu |
+
+> **Perubahan Keterangan v10 (baris `5.LOSS/SURPLUS` saja):**
+> v8/v9 memakai kalimat "SO lebih sedikit/banyak daripada perhitungan stock
+> seharusnya" untuk semua baris; v10 mengganti kalimat baris `5.LOSS/SURPLUS`
+> menjadi **"Loss tak terjelaskan setelah dikurangi Waste, Susut, dan Trial" /
+> "Surplus tak terjelaskan setelah dikurangi Waste, Susut, dan Trial" /
+> "Tidak ada Loss/Surplus tak terjelaskan"** — selaras definisi LOSS/SURPLUS
+> pada Tabel 6 Bab 5.2 modul ("bagian deviasi yang tidak terjelaskan setelah
+> dikurangi waste, susut, dan trial"). Kalimat baris `1.DEVIASI` tidak berubah.
+>
+> **Pemetaan label v8 → v10 (SAMPEL 2):** "Barang Masuk belum tercatat (…)"
+> → `R1+cek \| …`; "Stok SO tidak berkurang meski ada penjualan/BOM" →
+> `R2 \| …`; "FIX: Barang Keluar / BOM belum tercatat (…)" → `R3 \| …` /
+> `R3+BM \| …`; "Deviasi terjelaskan PENUH…" / "Sebagian terjelaskan…" /
+> "Waste/Susut/Trial tercatat LEBIH BESAR…" → `WST-penuh/sebagian/lebih \| …`;
+> "Selisih kecil (kemungkinan pembulatan/takaran)…" → `NOISE \| …`;
+> "1. Barang Masuk belum tercatat \| 2. Under Takaran \| 3. Salah catat
+> Barang Keluar" → `R4+ \| …`; "1. Barang Keluar belum tercatat (…) \| 2.
+> Pencatatan Promix 00 kurang tepat \| 3. Loss karna Waste/Susut atau Over
+> Takaran" → `R5- \| …` (butir 3 dihapus untuk baris LOSS/SURPLUS —
+> waste/susut sudah diperhitungkan); "Pemakaian NEGATIF (COM < 0)…" →
+> `COM<0-flag \| …`; "-" (nilai 0) → `R0 \| Stok sesuai perhitungan`.
 
 ---
 

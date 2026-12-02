@@ -512,23 +512,32 @@ shared F_Deviasi = let
     //     KE BAWAH (1 hasil + 10 rincian konteks) — sebelumnya (v8):
     //     1 baris x 18 kolom ke samping.
     //
-    // INDIKASI v9 — label kode ringkas (pengganti kalimat panjang v8;
-    // legenda lengkap di PANDUAN-MIGRASI.md):
-    //   R1+cek   : SO naik tapi Barang Masuk = 0 — perlu dicek
-    //   R2       : SO tidak berkurang meski ada BOM (polini copy-paste)
-    //   R3       : SO turun tapi Barang Keluar & BOM = 0 (pemakaian
-    //              belum tercatat)
-    //   R3+BM    : R3 tapi ada Barang Masuk (perlu dicek)
-    //   WST-penuh / WST-sebagian / WST-lebih : deviasi negatif
-    //              dijelaskan Waste+Susut+Trial (penuh / sebagian /
-    //              W-S-T lebih besar dari deviasi) — hanya 1.DEVIASI
+    // INDIKASI v10 — kode ringkas + dugaan penyebab + tempat cek
+    // pertama, SELARAS Modul Panduan Stock Opname (Bab 2.4 rumus inti,
+    // Tabel 8 arah dampak, Tabel 17 pola deviasi, 34 Kasus Bab 8, dan
+    // contoh analisa Bab 9.2). Format: "KODE | pola — dugaan penyebab
+    // (rujukan Kasus modul) | Cek pertama: SHEET". Satu teks PERSIS per
+    // kode (deterministik) sehingga tetap mudah difilter/di-group.
+    //   R1+cek   : SO naik tapi Barang Masuk = 0 — Kasus 1, 9, 14-17
+    //   R2       : SO tidak berkurang meski ada BOM (indikasi copy-paste
+    //              SO) — terkait Kasus 9
+    //   R3       : SO turun, Barang Keluar & BOM = 0 — Kasus 3, 7, 19,
+    //              22, 23, 26, 27, 10
+    //   R3+BM    : R3 tapi ada Barang Masuk — tambah Kasus 2, 5
+    //   WST-penuh / WST-sebagian / WST-lebih : deviasi negatif dijelaskan
+    //              Waste+Susut+Trial (penuh / sebagian / W-S-T lebih
+    //              besar dari deviasi) — hanya 1.DEVIASI; sisa loss tak
+    //              terjelaskan = baris 5.LOSS/SURPLUS (Bab 9.2 modul)
     //   NOISE    : |nilai| < 0,25 (pembulatan takaran, abaikan)
-    //   R4+ / R5-: deviasi positif / negatif tanpa pola khusus
+    //   R4+ / R5-: deviasi/loss positif / negatif tanpa pola khusus —
+    //              dugaan lengkap Tabel 8 + Tabel 17 modul; pada baris
+    //              5.LOSS/SURPLUS waste/susut/trial SUDAH diperhitungkan
+    //              (Loss/Surplus = Deviasi - W - S - T, Bab 2.4)
     //   R0       : nol persis (stok sesuai)
     //   COM<0-flag : pemakaian (COM) negatif — hitungan tak masuk akal
-    // Revisi vs v8 (audit_indikasi_v2 + simulasi): 975 baris berubah
-    // (204 COM<0-flag + 400 WST-* + 356 R1+cek + 14 R3+BM + 1 NOISE +
-    // 1 WST-NOISE); sisanya kode padanan langsung label v8.
+    // Revisi vs v9: teks diperluas (kode tetap di depan); Keterangan
+    // baris 5.LOSS/SURPLUS kini khusus ("Loss/Surplus tak terjelaskan
+    // setelah dikurangi Waste, Susut, dan Trial" — Tabel 6 modul).
     //
     // EMISI FAST (metric-major, simulasi_fast_v9): SEMUA list dihitung
     // SEKALI per grup item (single-pass Table.Group — pola v7 utuh),
@@ -644,30 +653,51 @@ shared F_Deviasi = let
                                     each Number.Abs(WasteList{_}) + Number.Abs(SusutList{_}) + Number.Abs(TrialList{_})
                                 ),
 
-                                // Keterangan — kalimat panjang v8 (tak berubah).
+                                // Keterangan — baris 1.DEVIASI tetap kalimat v8;
+                                // baris 5.LOSS/SURPLUS kini khusus sesuai Tabel 6
+                                // modul (bagian deviasi yang tidak terjelaskan).
                                 KetText = (v as number) as text =>
                                     if v < 0 then "SO lebih sedikit daripada perhitungan stock seharusnya"
                                     else if v > 0 then "SO lebih banyak daripada perhitungan stock seharusnya"
                                     else "Stok Sesuai Perhitungan",
                                 KetDevList = List.Transform(DevList, each KetText(_)),
-                                KetLossList = List.Transform(LossList, each KetText(_)),
+                                KetLossList = List.Transform(
+                                    LossList,
+                                    each if _ < 0 then "Loss tak terjelaskan setelah dikurangi Waste, Susut, dan Trial"
+                                        else if _ > 0 then "Surplus tak terjelaskan setelah dikurangi Waste, Susut, dan Trial"
+                                        else "Tidak ada Loss/Surplus tak terjelaskan"
+                                ),
 
-                                // 🔥 INDIKASI v9 — kode ringkas (legenda di
-                                // header query & PANDUAN). Utk 2.WASTE,
-                                // 3.SUSUT, 4.TRIAL tetap "-".
+                                // 🔥 INDIKASI v10 — kode + dugaan penyebab +
+                                // tempat cek pertama, selaras Modul Panduan
+                                // (Tabel 8, Tabel 17, 34 Kasus Bab 8, Bab 9.2).
+                                // Utk 2.WASTE, 3.SUSUT, 4.TRIAL tetap "-".
                                 IndText = (v as number, soNow as number, soPrev as number, masuk as number, keluar as number, bom as number, wst as number, isDeviasi as logical) as text =>
-                                    if soNow > soPrev and masuk = 0 then "R1+cek"
-                                    else if soNow = soPrev and bom > 0 and masuk = 0 then "R2"
+                                    let sisa = v + wst in
+                                    if soNow > soPrev and masuk = 0 then
+                                        "R1+cek | SO naik vs kemarin tetapi Barang Masuk = 0 — dugaan: Barang Masuk belum tercatat (Kasus 1), SO kemarin kurang hitung (Kasus 9), atau Barang Keluar sudah dicatat tetapi barang belum keluar / cut-off (Kasus 14-17) | Cek pertama: INPUT BARANG MASUK & INPUT SO HARIAN tanggal itu"
+                                    else if soNow = soPrev and bom > 0 and masuk = 0 then
+                                        "R2 | Stok SO tidak berkurang meski ada penjualan/BOM (BOM > 0, Barang Masuk = 0) — dugaan: angka SO di-copy dari kemarin (salah catat SO, terkait Kasus 9) sehingga pemakaian tidak terlihat | Cek pertama: INPUT SO HARIAN tanggal itu"
                                     else if soNow < soPrev and keluar = 0 and bom = 0 then
-                                        (if masuk > 0 then "R3+BM" else "R3")
+                                        (if masuk > 0 then
+                                            "R3+BM | Stok SO turun meski ada Barang Masuk, pemakaian di sistem = 0 — dugaan: seperti R3, ditambah Barang Masuk dobel (Kasus 2) atau barang kurang kirim (Kasus 5) | Cek pertama: INPUT BARANG KELUAR & INPUT BARANG MASUK tanggal itu, lalu WASTE/SUSUT/TRIAL & sheet PENJUALAN"
+                                        else
+                                            "R3 | Stok SO turun tetapi pemakaian di sistem = 0 (BK = 0, BOM = 0, BM = 0) — dugaan: Barang Keluar/retur/mutasi belum tercatat (Kasus 3, 7), waste/susut/trial belum diinput (Kasus 19, 22, 23), penjualan kurang tercatat: kanal terlewat / Promix jam 4 (Kasus 26, 27), atau lokasi SO terlewat (Kasus 10) | Cek pertama: INPUT BARANG KELUAR, WASTE BAHAN dan PACKAGING, SUSUT, TRIAL BAHAN, sheet PENJUALAN tanggal itu")
                                     else if isDeviasi and v < 0 and wst > 0 then
-                                        (if Number.Abs(v + wst) < 0.01 then "WST-penuh"
-                                         else if v + wst < 0 then "WST-sebagian"
-                                         else "WST-lebih")
-                                    else if v <> 0 and Number.Abs(v) < 0.25 then "NOISE"
-                                    else if v > 0 then "R4+"
-                                    else if v < 0 then "R5-"
-                                    else "R0",
+                                        (if Number.Abs(sisa) < 0.01 then
+                                            "WST-penuh | Deviasi negatif sepenuhnya dijelaskan oleh Waste+Susut+Trial — Loss/Surplus = 0, tidak ada loss tak terjelaskan; kasus selesai tanpa penelusuran (lihat baris 5.LOSS/SURPLUS; Bab 9.2 modul)"
+                                        else if sisa < 0 then
+                                            "WST-sebagian | Deviasi negatif sebagian dijelaskan oleh Waste+Susut+Trial; sisa loss tak terjelaskan = baris 5.LOSS/SURPLUS — telusuri sisa: Barang Keluar/retur/mutasi belum tercatat (Kasus 3, 7), penjualan kurang tercatat (Kasus 26, 27), salah sub-satuan (Kasus 6, 8), pemakaian tanpa dokumen: tester/komplen/mise en place (Kasus 23) | Cek pertama: INPUT BARANG KELUAR & sheet PENJUALAN tanggal itu"
+                                        else
+                                            "WST-lebih | Waste+Susut+Trial tercatat lebih besar daripada deviasi — dugaan: waste bengkak karena penimbangan masih termasuk kemasan (Kasus 18) atau over-recording waste/susut/trial | Cek pertama: WASTE BAHAN dan PACKAGING & penimbangan (gunakan tare/berat bersih)")
+                                    else if v <> 0 and Number.Abs(v) < 0.25 then
+                                        "NOISE | Selisih < 0,25 — kemungkinan pembulatan/takaran; tidak perlu investigasi"
+                                    else if v > 0 then
+                                        "R4+ | Stok fisik lebih banyak daripada hitungan (surplus) — dugaan: Barang Masuk belum tercatat (Kasus 1), Barang Keluar dobel tercatat (Tabel 8), penjualan terinput dobel/lebih besar (Tabel 8), SO dobel hitung / salah baca angka (Kasus 9, 11), salah sub-satuan (Kasus 6, 8); pada baris 1.DEVIASI bisa juga waste bengkak karena ikut kemasan (Kasus 18) | Cek pertama: INPUT BARANG MASUK & INPUT SO HARIAN tanggal itu"
+                                    else if v < 0 then
+                                        "R5- | Stok fisik lebih sedikit daripada hitungan (loss) — dugaan: Barang Keluar/retur/mutasi belum tercatat (Kasus 3, 7), penjualan kurang tercatat: kanal terlewat / Promix jam 4 (Kasus 26, 27), Barang Masuk dobel (Kasus 2), salah sub-satuan (Kasus 6, 8), lokasi SO terlewat (Kasus 10), pemakaian tanpa dokumen: tester/komplen/mise en place (Kasus 23), salah tanggal / cut-off (Kasus 14-17); pada baris 1.DEVIASI bisa juga waste/susut/trial belum diinput (Kasus 19, 22) — pada baris 5.LOSS/SURPLUS waste/susut/trial SUDAH diperhitungkan sehingga bukan dugaan (Loss/Surplus = Deviasi - Waste - Susut - Trial; Bab 2.4 modul) | Cek pertama: INPUT BARANG KELUAR, sheet PENJUALAN, INPUT SO HARIAN tanggal itu"
+                                    else
+                                        "R0 | Stok sesuai perhitungan",
                                 IndDevList = List.Transform(
                                     List.Numbers(0, RowCount),
                                     each IndText(DevList{_}, SOList{_}, SOKemarinList{_}, MasukList{_}, KeluarList{_}, BOMList{_}, WstList{_}, true)
@@ -676,7 +706,13 @@ shared F_Deviasi = let
                                     List.Numbers(0, RowCount),
                                     each IndText(LossList{_}, SOList{_}, SOKemarinList{_}, MasukList{_}, KeluarList{_}, BOMList{_}, WstList{_}, false)
                                 ),
-                                IndComList = List.Transform(ComList, each if _ < 0 then "COM<0-flag" else "-"),
+                                IndComList = List.Transform(
+                                    ComList,
+                                    each if _ < 0 then
+                                        "COM<0-flag | Pemakaian (COM) negatif — hitungan tidak masuk akal — dugaan: Barang Masuk belum tercatat (Kasus 1), SO over-count / perlu hitung ulang fisik (Kasus 9, 11), atau retur/kiriman diterima tanpa dokumen | Cek pertama: INPUT BARANG MASUK & INPUT SO HARIAN tanggal itu"
+                                    else
+                                        "-"
+                                ),
 
                                 // ===== EMISI: 66 baris per item-hari =====
                                 JENIS_METRICS = {"1.DEVIASI", "2.WASTE", "3.SUSUT", "4.TRIAL", "5.LOSS/SURPLUS", "6.PEMAKAIAN (COM)"},

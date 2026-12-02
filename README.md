@@ -9,14 +9,25 @@ Power Query + Data Model (DAX).
 |---|---|
 | `Sampel Baru.xlsx` | File produksi user (periode September 2026) — sumber migrasi v8 |
 | `Sampel Baru (Hasil Migrasi).xlsx` | **Deliverable v9** — hasil migrasi (45 query, 6 folder; `F_Deviasi` emisi long vertikal 208.692 baris + kartu drill 11 baris + Indikasi kode; `F_HasilSO` + baris hitung 6.PEMAKAIAN (COM)) |
+| `SAMPEL 2.xlsx` | File sampel CEK DEVIASI — **v10**: `F_Deviasi` dengan **Indikasi selaras Modul Panduan Stock Opname** (format `KODE \| pola — dugaan penyebab (rujukan Kasus modul) \| Cek pertama: SHEET`; Tabel 8 & 17, 34 Kasus Bab 8, Bab 2.4 & 9.2). Aktivasi: buka file → Data → Refresh All → double-click pivot CEK DEVIASI HARIAN |
 | `migrasi-data-model/Section1_Revisi.m` | Kode M hasil migrasi (di-embed byte-exact di deliverable) |
-| `migrasi-data-model/PANDUAN-MIGRASI.md` | Panduan lengkap: langkah migrasi, upgrade, perilaku berbeda, legenda Indikasi v9, audit performa |
+| `migrasi-data-model/PANDUAN-MIGRASI.md` | Panduan lengkap: langkah migrasi, upgrade, perilaku berbeda, legenda Indikasi v9 & v10, audit performa |
 | `migrasi-data-model/DAX-Measures.dax` | Measure DAX yang dibutuhkan ([Akumulasi]) |
 | `migrasi-data-model/LAPORAN-VALIDASI.md` | Bukti validasi per versi (Lampiran 1–9) |
 | `DOKUMENTASI-TEKNIS-LAPORAN-STOCK-OPNAME.pdf` | Dokumentasi teknis sistem lama (16 kelemahan terverifikasi, skenario error) |
 
 ## Riwayat versi (ringkas)
 
+- **v10** — **Indikasi selaras Modul Panduan Stock Opname** (diterapkan di
+  `SAMPEL 2.xlsx` + `Section1_Revisi.m`): label `F_Deviasi[Indikasi]` kini
+  format `KODE | pola — dugaan penyebab (rujukan Kasus modul) | Cek pertama:
+  SHEET` mengikuti Tabel 17 Bab 8.8 (pola → dugaan → tempat cek) + Tabel 8
+  Bab 8.1 (arah dampak) + 34 Kasus Bab 8 + Bab 2.4/9.2. Perbaikan substansi:
+  baris 5.LOSS/SURPLUS tidak lagi menyalahkan waste/susut/trial (sudah
+  diperhitungkan dalam Loss/Surplus = Deviasi − W − S − T); Keterangan baris
+  LOSS/SURPLUS kini khusus (Tabel 6 Bab 5.2); tiap kode menyebut tempat cek
+  pertama. Angka/Value & urutan kondisi identik v9 (paritas 100%). Legenda:
+  PANDUAN-MIGRASI.md "LEGENDA INDIKASI v10".
 - **v9** — `F_Deviasi` **emisi long vertikal**: skema 18 → **10 kolom**, 18.972
   → **208.692 baris** (1 hasil + 10 konteks per item-hari-JENIS); double-click
   = **kartu drill 11 baris**; Indikasi kini **kode ringkas** (legenda di
