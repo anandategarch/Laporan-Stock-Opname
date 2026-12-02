@@ -18,6 +18,19 @@ Power Query + Data Model (DAX).
 
 ## Riwayat versi (ringkas)
 
+- **v10.1** — **Hapus circular reference** di `SAMPEL 2.xlsx`: sel
+  `INPUT BARANG MASUK!L167` berisi rumus array legacy `{=C167:L167}` (range
+  mencakup selnya sendiri — sisa input tak sengaja, sudah ada sejak file asli).
+  Inilah sumber peringatan "Circular References" yang muncul (terutama saat
+  Refresh All — kolom C:E tabel `IPT_BARANG_MASUK` ditulis ulang PQ sehingga
+  rantai L167 kotor dan Excel menemukan siklusnya), padahal Error Checking
+  bersih karena circular reference tidak menghasilkan *error value* di sel dan
+  menu Circular References hanya menampilkan sel pada sheet aktif. Fix: sel
+  dikosongkan + entry calcChain dibuang (8.002 -> 8.001 formula; tidak ada
+  formula lain yang bergantung pada L167; 2 part XML saja yang berubah).
+  `CABE PER RESEP!C171` (COUNTIF+INDIRECT+`COLUMN($C$171)`) DIVERIFIKASI BUKAN
+  circular: `COLUMN()` hanya metadata kolom, range INDIRECT jatuh di baris
+  4-154, dan 0 formula di zona itu merujuk balik baris 171.
 - **v10** — **Indikasi selaras Modul Panduan Stock Opname** (diterapkan di
   `SAMPEL 2.xlsx` + `Section1_Revisi.m`): label `F_Deviasi[Indikasi]` kini
   format `KODE | pola — dugaan penyebab (rujukan Kasus modul) | Cek pertama:
