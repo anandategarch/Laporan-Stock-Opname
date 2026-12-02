@@ -31,11 +31,16 @@
  *      monomorfik, ramah JIT. Tidak ada alokasi objek di hot loop.
  *   2. Single-pass O(N*D): base, teori, deviasi, loss, akumulasi, dan total
  *      dihitung dalam SATU loop per item — tanpa pass berulang.
- *   3. Incremental: perubahan satu sel hanya memicu recompute item itu saja
+ *   3. Incremental presisi: edit satu sel hanya menghitung ulang item tsb, lalu
+ *      agregat harian di-rebuild HANYA untuk hari yang benar-benar berubah
+ *      (deteksi per-hari via snapshot + edit days). Urutan akumulasi per hari
+ *      tetap i-naik seperti rebuild penuh → hasil BIT-IDENTIK dengan
+ *      computeAll, tapi biaya turun dari O(N*D) menjadi O(N × hariBerubah).
+ *   4. Incremental: perubahan satu sel hanya memicu recompute item itu saja
  *      (hasil identik dengan recompute penuh — tidak ada kopling antar item
  *      karena BOM sudah berupa input pemakaian per item).
- *   4. Zero allocation: buffer hasil dialokasikan sekali dan dipakai ulang.
- *   5. Tipe data stabil: tidak ada boxing/unboxing, tidak ada property lookup
+ *   5. Zero allocation: buffer hasil dialokasikan sekali dan dipakai ulang.
+ *   6. Tipe data stabil: tidak ada boxing/unboxing, tidak ada property lookup
  *      dinamis di dalam loop.
  * ============================================================================
  */
@@ -438,6 +443,66 @@ function rebuildDailyAggregates(cols: SoColumns, res: SoResults, hariAktif: numb
   }
 }
 
+/**
+ * Rebuild agregat harian HANYA untuk hari bertanda dirty[d]=1 —
+ * O(N × jumlah hari kotor). Urutan akumulasi per hari PERSIS sama dengan
+ * rebuild penuh (i menaik) sehingga hasil bit-identik.
+ */
+function rebuildDailyAggregatesForDays(
+  cols: SoColumns,
+  res: SoResults,
+  hariAktif: number,
+  dirty: Uint8Array,
+): void {
+  const { n, d: D } = cols
+  const hDev = res.hariDev
+  const hLoss = res.hariLoss
+  const hW = res.hariWaste
+  const hS = res.hariSusut
+  const hT = res.hariTrial
+  const hBm = res.hariBm
+  const hBk = res.hariBk
+  const last = Math.min(D, hariAktif)
+  for (let dd = 0; dd < last; dd++) {
+    if (!dirty[dd]) continue
+    hDev[dd] = 0
+    hLoss[dd] = 0
+    hW[dd] = 0
+    hS[dd] = 0
+    hT[dd] = 0
+    hBm[dd] = 0
+    hBk[dd] = 0
+    for (let i = 0; i < n; i++) {
+      const idx = i * D + dd
+      if (res.deviasiAda[idx]) {
+        hDev[dd] += res.deviasi[idx]
+        hLoss[dd] += res.loss[idx]
+      }
+      hW[dd] += cols.waste[idx]
+      hS[dd] += cols.susut[idx]
+      hT[dd] += cols.trial[idx]
+      hBm[dd] += cols.bm[idx]
+      hBk[dd] += cols.bk[idx]
+    }
+  }
+}
+
+/** Scratch snapshot untuk deteksi hari berubah (dipakai ulang, zero-alloc steady state) */
+const snapScratch = {
+  cap: 0,
+  ada: null as Uint8Array | null,
+  dev: null as Float64Array | null,
+  loss: null as Float64Array | null,
+}
+
+function ensureSnapScratch(cap: number): void {
+  if (snapScratch.cap >= cap && snapScratch.ada) return
+  snapScratch.cap = cap
+  snapScratch.ada = new Uint8Array(cap)
+  snapScratch.dev = new Float64Array(cap)
+  snapScratch.loss = new Float64Array(cap)
+}
+
 /** Recompute penuh — single pass O(N*D), buffer dipakai ulang. */
 export function computeAll(
   cols: SoColumns,
@@ -449,17 +514,71 @@ export function computeAll(
   return res
 }
 
-/** Recompute hanya item kotor (incremental) — hasil identik computeAll. */
+/**
+ * Recompute hanya item kotor (incremental) — hasil BIT-IDENTIK computeAll.
+ *
+ * @param editDays hari (0-based) yang sel inputnya berubah pada item-item
+ *        kotor ini (dari setCell sebelum pemanggilan). Boleh kosong/undefined
+ *        bila tidak ada edit input — deteksi via snapshot hasil tetap jalan.
+ *
+ * Strategi agregat harian:
+ *   1. Hari yang sel inputnya diedit → pasti kotor (input agregat berubah).
+ *   2. Untuk tiap item kotor, snapshot deviasi/ada/loss per hari SEBELUM
+ *      recompute; hari yang nilainya berubah setelah recompute (efek rantai
+ *      rolling stock) → kotor.
+ *   3. Rebuild agregat hanya hari kotor, urutan i-naik → identik rebuild penuh.
+ */
 export function computeItems(
   cols: SoColumns,
   res: SoResults,
   itemIndices: ArrayLike<number>,
   hariAktif: number = cols.d,
+  editDays?: ArrayLike<number>,
 ): SoResults {
-  for (let k = 0; k < itemIndices.length; k++) {
-    computeItem(cols, res, itemIndices[k], hariAktif)
+  const D = cols.d
+  const last = Math.min(D, hariAktif)
+  const dirty = new Uint8Array(D)
+  let anyDirty = false
+  if (editDays) {
+    for (let k = 0; k < editDays.length; k++) {
+      const d = editDays[k]
+      if (d >= 0 && d < last && !dirty[d]) {
+        dirty[d] = 1
+        anyDirty = true
+      }
+    }
   }
-  rebuildDailyAggregates(cols, res, hariAktif)
+  if (itemIndices.length > 0) ensureSnapScratch(last)
+  const sAda = snapScratch.ada!
+  const sDev = snapScratch.dev!
+  const sLoss = snapScratch.loss!
+  for (let k = 0; k < itemIndices.length; k++) {
+    const i = itemIndices[k]
+    const off = i * D
+    // snapshot hasil agregat-relevan SEBELUM recompute baris item ini
+    for (let d = 0; d < last; d++) {
+      const idx = off + d
+      sAda[d] = res.deviasiAda[idx]
+      sDev[d] = res.deviasi[idx]
+      sLoss[d] = res.loss[idx]
+    }
+    computeItem(cols, res, i, hariAktif)
+    // bandingkan sesudah — hari yang berubah (efek rantai) → kotor
+    for (let d = 0; d < last; d++) {
+      const idx = off + d
+      if (
+        sAda[d] !== res.deviasiAda[idx] ||
+        sDev[d] !== res.deviasi[idx] ||
+        sLoss[d] !== res.loss[idx]
+      ) {
+        if (!dirty[d]) {
+          dirty[d] = 1
+          anyDirty = true
+        }
+      }
+    }
+  }
+  if (anyDirty) rebuildDailyAggregatesForDays(cols, res, hariAktif, dirty)
   return res
 }
 
@@ -703,7 +822,7 @@ export function runValidations(): ValidationCase[] {
     })
   }
 
-  // ---- Kasus 7: identitas incremental vs recompute penuh ----
+  // ---- Kasus 7: identitas incremental vs recompute penuh (SELURUH array) ----
   {
     const { cols, res } = fixture(24, 31)
     let seed = 12345
@@ -722,41 +841,69 @@ export function runValidations(): ValidationCase[] {
         cols.trial[idx] = rnd() < 0.1 ? Math.round(rnd() * 4) : 0
         if (rnd() < 0.9) {
           cols.fisikAda[idx] = 1
-          const teor =
-            res.teori[idx - 1] ?? cols.stokAwal[i2] // dummy, dihitung manual di bawah
-          void teor
           cols.fisik[idx] = 50 + Math.round(rnd() * 30)
         }
       }
     }
+    // paksa item 7 hari 2 TIDAK di-SO → edit waste di sana mengubah agregat
+    // input (Σ waste harian) TANPA mengubah deviasi/loss — jalur editDays wajib
+    // teruji
+    cols.fisikAda[7 * 31 + 2] = 0
+    cols.fisik[7 * 31 + 2] = 0
     computeAll(cols, res)
-    const full = cloneResults(res)
-    // ubah beberapa sel lalu recompute incremental item tsb
+    // ubah beberapa sel lalu recompute incremental item tsb (dengan editDays)
     cols.bm[3 * 31 + 5] += 17
     cols.waste[7 * 31 + 2] += 4
     cols.fisik[11 * 31 + 9] -= 6
-    computeItems(cols, res, [3, 7, 11])
+    computeItems(cols, res, [3, 7, 11], 31, [5, 2, 9])
     const resFull = allocResults(24, 31, 'fisik')
     computeAll(cols, resFull)
+    const pairs: [Float64Array | Uint8Array, Float64Array | Uint8Array][] = [
+      [res.base, resFull.base],
+      [res.teori, resFull.teori],
+      [res.deviasi, resFull.deviasi],
+      [res.deviasiAda, resFull.deviasiAda],
+      [res.loss, resFull.loss],
+      [res.akumDev, resFull.akumDev],
+      [res.akumLoss, resFull.akumLoss],
+      [res.totBm, resFull.totBm],
+      [res.totBk, resFull.totBk],
+      [res.totBom, resFull.totBom],
+      [res.totWaste, resFull.totWaste],
+      [res.totSusut, resFull.totSusut],
+      [res.totTrial, resFull.totTrial],
+      [res.totDeviasi, resFull.totDeviasi],
+      [res.totLoss, resFull.totLoss],
+      [res.soCount, resFull.soCount],
+      [res.wastePerKet, resFull.wastePerKet],
+      [res.hariDev, resFull.hariDev],
+      [res.hariLoss, resFull.hariLoss],
+      [res.hariWaste, resFull.hariWaste],
+      [res.hariSusut, resFull.hariSusut],
+      [res.hariTrial, resFull.hariTrial],
+      [res.hariBm, resFull.hariBm],
+      [res.hariBk, resFull.hariBk],
+    ]
     let same = true
-    for (let idx = 0; idx < 24 * 31; idx++) {
-      if (
-        res.deviasi[idx] !== resFull.deviasi[idx] ||
-        res.loss[idx] !== resFull.loss[idx] ||
-        res.teori[idx] !== resFull.teori[idx] ||
-        res.akumLoss[idx] !== resFull.akumLoss[idx]
-      ) {
+    for (const [a, b] of pairs) {
+      if (a.length !== b.length) {
         same = false
         break
       }
+      for (let idx = 0; idx < a.length; idx++) {
+        if (a[idx] !== b[idx]) {
+          same = false
+          break
+        }
+      }
+      if (!same) break
     }
-    void full
     cases.push({
-      nama: 'Identitas hasil — incremental == recompute penuh',
+      nama: 'Identitas hasil — incremental == recompute penuh (24 array)',
       detail:
-        'Ubah 3 sel acak, recompute incremental 3 item → seluruh 744 sel hasil harus identik dengan recompute penuh',
+        'Edit BM hari 5, waste hari 2 pada hari tanpa SO (ubah Σ waste harian saja), fisik hari 9 → recompute incremental 3 item. Seluruh 24 array hasil (termasuk agregat harian & waste per keterangan) harus BIT-IDENTIK dengan recompute penuh',
       pass: same,
-      expected: 'identik',
+      expected: 'identik (bit-per-bit)',
       got: same ? 'identik' : 'berbeda',
     })
   }

@@ -60,12 +60,18 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const dataset = await db.dataset.findUnique({ where: { id }, select: { id: true } })
     if (!dataset) return NextResponse.json({ error: 'tidak ditemukan' }, { status: 404 })
 
+    // SATU transaksi untuk item + cells — satu round-trip BEGIN/COMMIT,
+    // atomic (semua masuk atau tidak sama sekali), tanpa await berulang
+    const ops: Promise<unknown>[] = []
+
     if (body.items && body.items.length > 0) {
       for (const it of body.items) {
-        await db.item.updateMany({
-          where: { datasetId: id, kode: it.kode },
-          data: { saldoAwal: it.saldoAwal ?? 0 },
-        })
+        ops.push(
+          db.item.updateMany({
+            where: { datasetId: id, kode: it.kode },
+            data: { saldoAwal: it.saldoAwal ?? 0 },
+          }),
+        )
       }
     }
 
@@ -78,19 +84,14 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       const valid = body.cells.filter(
         (c) => kodeToId.has(c.itemKode) && c.hari >= 1 && c.hari <= 31,
       )
-      // upsert batch dalam transaksi — pakai composite unique [itemId, hari]
-      await db.$transaction(
-        valid.map((c) =>
+      for (const c of valid) {
+        const itemId = kodeToId.get(c.itemKode)!
+        ops.push(
           db.dailyCell.upsert({
-            where: {
-              itemId_hari: {
-                itemId: kodeToId.get(c.itemKode)!,
-                hari: c.hari,
-              },
-            },
+            where: { itemId_hari: { itemId, hari: c.hari } },
             create: {
               datasetId: id,
-              itemId: kodeToId.get(c.itemKode)!,
+              itemId,
               hari: c.hari,
               bm: c.bm ?? 0,
               bk: c.bk ?? 0,
@@ -112,9 +113,12 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
               fisik: c.fisik ?? null,
             },
           }),
-        ),
-        { timeout: 15000 },
-      )
+        )
+      }
+    }
+
+    if (ops.length > 0) {
+      await db.$transaction(ops, { timeout: 15000 })
     }
 
     return NextResponse.json({ ok: true, cells: body.cells?.length ?? 0 })

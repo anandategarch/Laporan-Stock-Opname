@@ -196,7 +196,7 @@ export class EngineClient {
       this.worker.postMessage({ type: 'edit', i, d, field, value })
     } else {
       const t0 = performance.now()
-      computeItems(this.cols, this.res, [i], this.hariAktif)
+      computeItems(this.cols, this.res, [i], this.hariAktif, [d])
       const ms = performance.now() - t0
       this.events.onResults(cloneResults(this.res), ms)
     }
@@ -211,8 +211,11 @@ export class EngineClient {
       this.worker.postMessage({ type: 'batchEdits', edits })
     } else {
       const items = Array.from(new Set(edits.map((e) => e.i)))
+      const days = Array.from(
+        new Set(edits.filter((e) => e.field !== 'stokAwal' && e.d >= 0).map((e) => e.d)),
+      )
       const t0 = performance.now()
-      computeItems(this.cols, this.res, items, this.hariAktif)
+      computeItems(this.cols, this.res, items, this.hariAktif, days)
       const ms = performance.now() - t0
       this.events.onResults(cloneResults(this.res), ms)
     }

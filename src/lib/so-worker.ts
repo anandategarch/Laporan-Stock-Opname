@@ -71,6 +71,7 @@ let cols: SoColumns | null = null
 let res: SoResults | null = null
 let hariAktif = 31
 const dirtyItems = new Set<number>()
+const editedDays = new Set<number>() // hari (0-based) dengan sel input berubah
 let scheduled = false
 
 function flush(): void {
@@ -83,10 +84,13 @@ function flush(): void {
     const t0 = performance.now()
     if (dirtyItems.size === 0) {
       computeAll(cols, res, hariAktif)
+      editedDays.clear()
     } else {
       const arr = Array.from(dirtyItems)
+      const days = Array.from(editedDays)
       dirtyItems.clear()
-      computeItems(cols, res, arr, hariAktif)
+      editedDays.clear()
+      computeItems(cols, res, arr, hariAktif, days)
     }
     const ms = performance.now() - t0
     const msg: FromWorker = {
@@ -102,6 +106,8 @@ function applyEdit(e: EditMsg): void {
   if (!cols) return
   setCell(cols, e.i, e.d, e.field, e.value)
   dirtyItems.add(e.i)
+  // stokAwal (d = -1) bukan sel input harian; deteksi hari via snapshot hasil
+  if (e.field !== 'stokAwal' && e.d >= 0) editedDays.add(e.d)
 }
 
 self.onmessage = (ev: MessageEvent<ToWorker>) => {
@@ -145,6 +151,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
       }
       if (m.hariAktif) hariAktif = m.hariAktif
       dirtyItems.clear()
+      editedDays.clear()
       flush()
       break
     }
