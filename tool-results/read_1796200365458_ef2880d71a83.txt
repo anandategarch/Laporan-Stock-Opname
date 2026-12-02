@@ -1,0 +1,821 @@
+     1→     1→/**
+     2→     2→ * ============================================================================
+     3→     3→ * LAPORAN STOCK OPNAME — MESIN PERHITUNGAN (Calculation Engine)
+     4→     4→ * ============================================================================
+     5→     5→ *
+     6→     6→ * Rumus inti (Modul Panduan Bab 2.4 — tervalidasi):
+     7→     7→ *
+     8→     8→ *   Stok seharusnya = Stok awal + BM - BK - Pemakaian penjualan (BOM)
+     9→     9→ *                     - Waste - Susut - Trial
+    10→    10→ *   Deviasi         = Hasil SO fisik - Stok seharusnya
+    11→    11→ *   Loss/Surplus    = Deviasi - Waste - Susut - Trial   (baris W/S/T tampil negatif)
+    12→    12→ *
+    13→    13→ * Aturan stok kemarin (rolling):
+    14→    14→ *   - Tanggal 1  : base = STOK AWAL (hasil SO bulan lalu)
+    15→    15→ *   - Tanggal 2-31: base = stok kemarin
+    16→    16→ *       mode "fisik" (default): fisik kemarin bila SO dihitung, kalau tidak
+    17→    17→ *                              maka ekspektasi berantai (base kemarin + mutasi kemarin)
+    18→    18→ *       mode "teori"          : stok teoritis buku kemarin (posisi vs buku sejak tgl 1)
+    19→    19→ *
+    20→    20→ * Konvensi tampilan CEK DEVIASI HARIAN (Bab 9.2):
+    21→    21→ *   DEVIASI = fisik - (base + BM - BK - BOM)   -> gap total hari itu
+    22→    22→ *   WASTE/SUSUT/TRIAL tampil sebagai angka NEGATIF
+    23→    23→ *   LOSS/SURPLUS = DEVIASI - (W-) - (S-) - (T-) = DEVIASI + W + S + T (bruto)
+    24→    24→ *     -> bagian deviasi yang TIDAK terjelaskan (fokus analisa akhir)
+    25→    25→ *   AKUMULASI = penjumlahan deviasi harian sepanjang periode (Bab 5.3)
+    26→    26→ *
+    27→    27→ * ---
+    28→    28→ * ARSITEKTUR PERFORMA (alasan mesin ini cepat):
+    29→    29→ *   1. Columnar / Structure-of-Arrays: seluruh angka disimpan di Float64Array
+    30→    30→ *      datar (index = i*D + d) — akses memori sekuensial, cache-friendly,
+    31→    31→ *      monomorfik, ramah JIT. Tidak ada alokasi objek di hot loop.
+    32→    32→ *   2. Single-pass O(N*D): base, teori, deviasi, loss, akumulasi, dan total
+    33→    33→ *      dihitung dalam SATU loop per item — tanpa pass berulang.
+    34→    34→ *   3. Incremental: perubahan satu sel hanya memicu recompute item itu saja
+    35→    35→ *      (hasil identik dengan recompute penuh — tidak ada kopling antar item
+    36→    36→ *      karena BOM sudah berupa input pemakaian per item).
+    37→    37→ *   4. Zero allocation: buffer hasil dialokasikan sekali dan dipakai ulang.
+    38→    38→ *   5. Tipe data stabil: tidak ada boxing/unboxing, tidak ada property lookup
+    39→    39→ *      dinamis di dalam loop.
+    40→    40→ * ============================================================================
+    41→    41→ */
+    42→    42→
+    43→    43→export const KETERANGAN_WASTE = [
+    44→    44→  'Tanpa Keterangan',
+    45→    45→  'Over Stock',
+    46→    46→  'Handling',
+    47→    47→  'Kualitas Internal',
+    48→    48→  'Alat/Mesin',
+    49→    49→] as const
+    50→    50→
+    51→    51→export const KATEGORI_COM = 'COM DEVIASI - RESTO'
+    52→    52→export const KATEGORI_PKG = 'Biaya Packaging - RESTO'
+    53→    53→
+    54→    54→/** Mode rantai "stok kemarin" untuk perhitungan deviasi */
+    55→    55→export type ChainMode = 'fisik' | 'teori'
+    56→    56→
+    57→    57→/** Kolom yang bisa diedit per sel */
+    58→    58→export type EditField =
+    59→    59→  | 'bm'
+    60→    60→  | 'bk'
+    61→    61→  | 'bom'
+    62→    62→  | 'waste'
+    63→    63→  | 'susut'
+    64→    64→  | 'trial'
+    65→    65→  | 'fisik'
+    66→    66→  | 'fisikAda'
+    67→    67→  | 'wasteKet'
+    68→    68→  | 'stokAwal'
+    69→    69→
+    70→    70→/**
+    71→    71→ * Tulis satu edit ke kolom — satu-satunya jalur penulisan agar mirror
+    72→    72→ * main-thread dan worker selalu konsisten. Mengisi angka SO fisik otomatis
+    73→    73→ * menandai hari itu "dihitung" (fisikAda = 1).
+    74→    74→ */
+    75→    75→export function setCell(
+    76→    76→  cols: SoColumns,
+    77→    77→  i: number,
+    78→    78→  d: number,
+    79→    79→  field: EditField,
+    80→    80→  value: number,
+    81→    81→): void {
+    82→    82→  if (field === 'stokAwal') {
+    83→    83→    cols.stokAwal[i] = value
+    84→    84→    return
+    85→    85→  }
+    86→    86→  const idx = i * cols.d + d
+    87→    87→  switch (field) {
+    88→    88→    case 'bm':
+    89→    89→      cols.bm[idx] = value
+    90→    90→      break
+    91→    91→    case 'bk':
+    92→    92→      cols.bk[idx] = value
+    93→    93→      break
+    94→    94→    case 'bom':
+    95→    95→      cols.bom[idx] = value
+    96→    96→      break
+    97→    97→    case 'waste':
+    98→    98→      cols.waste[idx] = value
+    99→    99→      break
+   100→   100→    case 'susut':
+   101→   101→      cols.susut[idx] = value
+   102→   102→      break
+   103→   103→    case 'trial':
+   104→   104→      cols.trial[idx] = value
+   105→   105→      break
+   106→   106→    case 'fisik':
+   107→   107→      cols.fisik[idx] = value
+   108→   108→      if (value !== 0) cols.fisikAda[idx] = 1
+   109→   109→      break
+   110→   110→    case 'fisikAda':
+   111→   111→      cols.fisikAda[idx] = value ? 1 : 0
+   112→   112→      if (!value) cols.fisik[idx] = 0
+   113→   113→      break
+   114→   114→    case 'wasteKet':
+   115→   115→      cols.wasteKet[idx] = value
+   116→   116→      break
+   117→   117→  }
+   118→   118→}
+   119→   119→
+   120→   120→export interface SoItemMeta {
+   121→   121→  urutan: number
+   122→   122→  kode: string
+   123→   123→  nama: string
+   124→   124→  satuan: string
+   125→   125→  qtyKonversi: number
+   126→   126→  satuanDasar: string
+   127→   127→  kategori: string
+   128→   128→  status: string
+   129→   129→  bolehWaste: boolean
+   130→   130→  bolehSusut: boolean
+   131→   131→  bolehTrial: boolean
+   132→   132→}
+   133→   133→
+   134→   134→/** Kolom input harian (satuan dasar GR/PCS) — layout datar [n * d] */
+   135→   135→export interface SoColumns {
+   136→   136→  n: number
+   137→   137→  d: number
+   138→   138→  stokAwal: Float64Array // [n]
+   139→   139→  bm: Float64Array // barang masuk   [n*d]
+   140→   140→  bk: Float64Array // barang keluar  [n*d]
+   141→   141→  bom: Float64Array // pemakaian penjualan (hasil BOM) [n*d]
+   142→   142→  waste: Float64Array // [n*d]
+   143→   143→  wasteKet: Uint8Array // 0..4 -> indeks KETERANGAN_WASTE [n*d]
+   144→   144→  susut: Float64Array // [n*d]
+   145→   145→  trial: Float64Array // [n*d]
+   146→   146→  fisik: Float64Array // hasil SO fisik [n*d]
+   147→   147→  fisikAda: Uint8Array // 1 = SO dihitung hari itu [n*d]
+   148→   148→}
+   149→   149→
+   150→   150→/** Hasil perhitungan — layout datar [n * d], total per item [n] */
+   151→   151→export interface SoResults {
+   152→   152→  n: number
+   153→   153→  d: number
+   154→   154→  mode: ChainMode
+   155→   155→  base: Float64Array // stok dasar awal hari (stok kemarin) [n*d]
+   156→   156→  teori: Float64Array // STOK AKHIR SEHARUSNYA (rantai buku dari stok awal) [n*d]
+   157→   157→  deviasi: Float64Array // [n*d] — valid hanya bila deviasiAda = 1
+   158→   158→  deviasiAda: Uint8Array // [n*d]
+   159→   159→  loss: Float64Array // LOSS/SURPLUS (tidak terjelaskan) [n*d]
+   160→   160→  akumDev: Float64Array // akumulasi deviasi s.d. hari d [n*d]
+   161→   161→  akumLoss: Float64Array // akumulasi loss/surplus s.d. hari d [n*d]
+   162→   162→  totBm: Float64Array // [n]
+   163→   163→  totBk: Float64Array
+   164→   164→  totBom: Float64Array
+   165→   165→  totWaste: Float64Array
+   166→   166→  totSusut: Float64Array
+   167→   167→  totTrial: Float64Array
+   168→   168→  totDeviasi: Float64Array
+   169→   169→  totLoss: Float64Array
+   170→   170→  soCount: Float64Array // jumlah hari SO dihitung [n]
+   171→   171→  wastePerKet: Float64Array // [n*4] keterangan 1..4 (Over Stock, Handling, Kualitas, Alat/Mesin)
+   172→   172→  // agregat lintas item (untuk dashboard) — panjang [d]
+   173→   173→  hariDev: Float64Array // Σ deviasi per hari
+   174→   174→  hariLoss: Float64Array
+   175→   175→  hariWaste: Float64Array
+   176→   176→  hariSusut: Float64Array
+   177→   177→  hariTrial: Float64Array
+   178→   178→  hariBm: Float64Array
+   179→   179→  hariBk: Float64Array
+   180→   180→}
+   181→   181→
+   182→   182→export function allocColumns(n: number, d: number): SoColumns {
+   183→   183→  const nd = n * d
+   184→   184→  return {
+   185→   185→    n,
+   186→   186→    d,
+   187→   187→    stokAwal: new Float64Array(n),
+   188→   188→    bm: new Float64Array(nd),
+   189→   189→    bk: new Float64Array(nd),
+   190→   190→    bom: new Float64Array(nd),
+   191→   191→    waste: new Float64Array(nd),
+   192→   192→    wasteKet: new Uint8Array(nd),
+   193→   193→    susut: new Float64Array(nd),
+   194→   194→    trial: new Float64Array(nd),
+   195→   195→    fisik: new Float64Array(nd),
+   196→   196→    fisikAda: new Uint8Array(nd),
+   197→   197→  }
+   198→   198→}
+   199→   199→
+   200→   200→export function allocResults(n: number, d: number, mode: ChainMode): SoResults {
+   201→   201→  const nd = n * d
+   202→   202→  return {
+   203→   203→    n,
+   204→   204→    d,
+   205→   205→    mode,
+   206→   206→    base: new Float64Array(nd),
+   207→   207→    teori: new Float64Array(nd),
+   208→   208→    deviasi: new Float64Array(nd),
+   209→   209→    deviasiAda: new Uint8Array(nd),
+   210→   210→    loss: new Float64Array(nd),
+   211→   211→    akumDev: new Float64Array(nd),
+   212→   212→    akumLoss: new Float64Array(nd),
+   213→   213→    totBm: new Float64Array(n),
+   214→   214→    totBk: new Float64Array(n),
+   215→   215→    totBom: new Float64Array(n),
+   216→   216→    totWaste: new Float64Array(n),
+   217→   217→    totSusut: new Float64Array(n),
+   218→   218→    totTrial: new Float64Array(n),
+   219→   219→    totDeviasi: new Float64Array(n),
+   220→   220→    totLoss: new Float64Array(n),
+   221→   221→    soCount: new Float64Array(n),
+   222→   222→    wastePerKet: new Float64Array(n * 4),
+   223→   223→    hariDev: new Float64Array(d),
+   224→   224→    hariLoss: new Float64Array(d),
+   225→   225→    hariWaste: new Float64Array(d),
+   226→   226→    hariSusut: new Float64Array(d),
+   227→   227→    hariTrial: new Float64Array(d),
+   228→   228→    hariBm: new Float64Array(d),
+   229→   229→    hariBk: new Float64Array(d),
+   230→   230→  }
+   231→   231→}
+   232→   232→
+   233→   233→/** clone hasil (snapshot aman dikirim keluar worker) */
+   234→   234→export function cloneResults(r: SoResults): SoResults {
+   235→   235→  return {
+   236→   236→    ...r,
+   237→   237→    base: r.base.slice(),
+   238→   238→    teori: r.teori.slice(),
+   239→   239→    deviasi: r.deviasi.slice(),
+   240→   240→    deviasiAda: r.deviasiAda.slice(),
+   241→   241→    loss: r.loss.slice(),
+   242→   242→    akumDev: r.akumDev.slice(),
+   243→   243→    akumLoss: r.akumLoss.slice(),
+   244→   244→    totBm: r.totBm.slice(),
+   245→   245→    totBk: r.totBk.slice(),
+   246→   246→    totBom: r.totBom.slice(),
+   247→   247→    totWaste: r.totWaste.slice(),
+   248→   248→    totSusut: r.totSusut.slice(),
+   249→   249→    totTrial: r.totTrial.slice(),
+   250→   250→    totDeviasi: r.totDeviasi.slice(),
+   251→   251→    totLoss: r.totLoss.slice(),
+   252→   252→    soCount: r.soCount.slice(),
+   253→   253→    wastePerKet: r.wastePerKet.slice(),
+   254→   254→    hariDev: r.hariDev.slice(),
+   255→   255→    hariLoss: r.hariLoss.slice(),
+   256→   256→    hariWaste: r.hariWaste.slice(),
+   257→   257→    hariSusut: r.hariSusut.slice(),
+   258→   258→    hariTrial: r.hariTrial.slice(),
+   259→   259→    hariBm: r.hariBm.slice(),
+   260→   260→    hariBk: r.hariBk.slice(),
+   261→   261→  }
+   262→   262→}
+   263→   263→
+   264→   264→/* ==========================================================================
+   265→   265→ * HOT PATH — compute satu item: single pass over days, zero allocation.
+   266→   266→ * Dipakai baik oleh recompute penuh maupun incremental (hasil identik).
+   267→   267→ * ========================================================================== */
+   268→   268→function computeItem(
+   269→   269→  cols: SoColumns,
+   270→   270→  res: SoResults,
+   271→   271→  i: number,
+   272→   272→  hariAktif: number,
+   273→   273→): void {
+   274→   274→  const D = cols.d
+   275→   275→  const off = i * D
+   276→   276→  const bm = cols.bm
+   277→   277→  const bk = cols.bk
+   278→   278→  const bom = cols.bom
+   279→   279→  const waste = cols.waste
+   280→   280→  const susut = cols.susut
+   281→   281→  const trial = cols.trial
+   282→   282→  const fisik = cols.fisik
+   283→   283→  const fisikAda = cols.fisikAda
+   284→   284→
+   285→   285→  const isFisikMode = res.mode === 'fisik'
+   286→   286→
+   287→   287→  let base = cols.stokAwal[i] // stok kemarin — tanggal 1 memakai STOK AWAL
+   288→   288→  let teori = cols.stokAwal[i] // rantai buku: stok akhir seharusnya
+   289→   289→  let akumDev = 0
+   290→   290→  let akumLoss = 0
+   291→   291→  let totBm = 0
+   292→   292→  let totBk = 0
+   293→   293→  let totBom = 0
+   294→   294→  let totWaste = 0
+   295→   295→  let totSusut = 0
+   296→   296→  let totTrial = 0
+   297→   297→  let totDev = 0
+   298→   298→  let totLoss = 0
+   299→   299→  let soCnt = 0
+   300→   300→  const k0 = i * 4
+   301→   301→  const wpk = res.wastePerKet
+   302→   302→  const k1 = wpk[k0] // perlu direset lalu diakumulasi ulang (incremental-safe)
+   303→   303→  const k2 = wpk[k0 + 1]
+   304→   304→  const k3 = wpk[k0 + 2]
+   305→   305→  const k4 = wpk[k0 + 3]
+   306→   306→  let tk1 = 0
+   307→   307→  let tk2 = 0
+   308→   308→  let tk3 = 0
+   309→   309→  let tk4 = 0
+   310→   310→
+   311→   311→  const last = Math.min(D, hariAktif)
+   312→   312→
+   313→   313→  for (let d = 0; d < last; d++) {
+   314→   314→    const idx = off + d
+   315→   315→    const vBm = bm[idx]
+   316→   316→    const vBk = bk[idx]
+   317→   317→    const vBom = bom[idx]
+   318→   318→    const vW = waste[idx]
+   319→   319→    const vS = susut[idx]
+   320→   320→    const vT = trial[idx]
+   321→   321→
+   322→   322→    // ---- stok seharusnya (rantai buku, rumus 2.4 lengkap 7 komponen) ----
+   323→   323→    teori = teori + vBm - vBk - vBom - vW - vS - vT
+   324→   324→    res.base[idx] = base
+   325→   325→    res.teori[idx] = teori
+   326→   326→
+   327→   327→    const counted = fisikAda[idx] === 1
+   328→   328→    if (counted) {
+   329→   329→      // ---- DEVIASI = fisik - (base + BM - BK - BOM) ----
+   330→   330→      // (gap hari itu; waste/susut/trial dijelaskan terpisah sebagai baris negatif)
+   331→   331→      const dev = fisik[idx] - (base + vBm - vBk - vBom)
+   332→   332→      const ls = dev + vW + vS + vT // LOSS/SURPLUS = DEVIASI - (W-) - (S-) - (T-)
+   333→   333→      res.deviasi[idx] = dev
+   334→   334→      res.deviasiAda[idx] = 1
+   335→   335→      res.loss[idx] = ls
+   336→   336→      akumDev += dev
+   337→   337→      akumLoss += ls
+   338→   338→      totDev += dev
+   339→   339→      totLoss += ls
+   340→   340→      soCnt++
+   341→   341→      if (isFisikMode) {
+   342→   342→        base = fisik[idx] // besok berangkat dari fisik hari ini
+   343→   343→      } else {
+   344→   344→        base = teori // mode teori: posisi vs buku
+   345→   345→      }
+   346→   346→    } else {
+   347→   347→      res.deviasiAda[idx] = 0
+   348→   348→      res.deviasi[idx] = 0
+   349→   349→      res.loss[idx] = 0
+   350→   350→      if (isFisikMode) {
+   351→   351→        base = base + vBm - vBk - vBom - vW - vS - vT // ekspektasi berantai
+   352→   352→      } else {
+   353→   353→        base = teori
+   354→   354→      }
+   355→   355→    }
+   356→   356→    res.akumDev[idx] = akumDev
+   357→   357→    res.akumLoss[idx] = akumLoss
+   358→   358→
+   359→   359→    totBm += vBm
+   360→   360→    totBk += vBk
+   361→   361→    totBom += vBom
+   362→   362→    totWaste += vW
+   363→   363→    totSusut += vS
+   364→   364→    totTrial += vT
+   365→   365→
+   366→   366→    if (vW > 0) {
+   367→   367→      const ket = cols.wasteKet[idx]
+   368→   368→      if (ket === 1) tk1 += vW
+   369→   369→      else if (ket === 2) tk2 += vW
+   370→   370→      else if (ket === 3) tk3 += vW
+   371→   371→      else if (ket === 4) tk4 += vW
+   372→   372→    }
+   373→   373→  }
+   374→   374→
+   375→   375→  // hari di luar periode aktif: kosongkan (periode singkat)
+   376→   376→  for (let d = last; d < D; d++) {
+   377→   377→    const idx = off + d
+   378→   378→    res.base[idx] = 0
+   379→   379→    res.teori[idx] = 0
+   380→   380→    res.deviasi[idx] = 0
+   381→   381→    res.deviasiAda[idx] = 0
+   382→   382→    res.loss[idx] = 0
+   383→   383→    res.akumDev[idx] = akumDev
+   384→   384→    res.akumLoss[idx] = akumLoss
+   385→   385→  }
+   386→   386→
+   387→   387→  res.totBm[i] = totBm
+   388→   388→  res.totBk[i] = totBk
+   389→   389→  res.totBom[i] = totBom
+   390→   390→  res.totWaste[i] = totWaste
+   391→   391→  res.totSusut[i] = totSusut
+   392→   392→  res.totTrial[i] = totTrial
+   393→   393→  res.totDeviasi[i] = totDev
+   394→   394→  res.totLoss[i] = totLoss
+   395→   395→  res.soCount[i] = soCnt
+   396→   396→  wpk[k0] = tk1
+   397→   397→  wpk[k0 + 1] = tk2
+   398→   398→  wpk[k0 + 2] = tk3
+   399→   399→  wpk[k0 + 3] = tk4
+   400→   400→  void k1
+   401→   401→  void k2
+   402→   402→  void k3
+   403→   403→  void k4
+   404→   404→}
+   405→   405→
+   406→   406→/** Rebuild agregat lintas item (O(N*D) ringan) — dipanggil setelah computeItems */
+   407→   407→function rebuildDailyAggregates(cols: SoColumns, res: SoResults, hariAktif: number): void {
+   408→   408→  const { n, d: D } = cols
+   409→   409→  const hDev = res.hariDev
+   410→   410→  const hLoss = res.hariLoss
+   411→   411→  const hW = res.hariWaste
+   412→   412→  const hS = res.hariSusut
+   413→   413→  const hT = res.hariTrial
+   414→   414→  const hBm = res.hariBm
+   415→   415→  const hBk = res.hariBk
+   416→   416→  hDev.fill(0)
+   417→   417→  hLoss.fill(0)
+   418→   418→  hW.fill(0)
+   419→   419→  hS.fill(0)
+   420→   420→  hT.fill(0)
+   421→   421→  hBm.fill(0)
+   422→   422→  hBk.fill(0)
+   423→   423→  const last = Math.min(D, hariAktif)
+   424→   424→  for (let i = 0; i < n; i++) {
+   425→   425→    const off = i * D
+   426→   426→    for (let dd = 0; dd < last; dd++) {
+   427→   427→      const idx = off + dd
+   428→   428→      if (res.deviasiAda[idx]) {
+   429→   429→        hDev[dd] += res.deviasi[idx]
+   430→   430→        hLoss[dd] += res.loss[idx]
+   431→   431→      }
+   432→   432→      hW[dd] += cols.waste[idx]
+   433→   433→      hS[dd] += cols.susut[idx]
+   434→   434→      hT[dd] += cols.trial[idx]
+   435→   435→      hBm[dd] += cols.bm[idx]
+   436→   436→      hBk[dd] += cols.bk[idx]
+   437→   437→    }
+   438→   438→  }
+   439→   439→}
+   440→   440→
+   441→   441→/** Recompute penuh — single pass O(N*D), buffer dipakai ulang. */
+   442→   442→export function computeAll(
+   443→   443→  cols: SoColumns,
+   444→   444→  res: SoResults,
+   445→   445→  hariAktif: number = cols.d,
+   446→   446→): SoResults {
+   447→   447→  for (let i = 0; i < cols.n; i++) computeItem(cols, res, i, hariAktif)
+   448→   448→  rebuildDailyAggregates(cols, res, hariAktif)
+   449→   449→  return res
+   450→   450→}
+   451→   451→
+   452→   452→/** Recompute hanya item kotor (incremental) — hasil identik computeAll. */
+   453→   453→export function computeItems(
+   454→   454→  cols: SoColumns,
+   455→   455→  res: SoResults,
+   456→   456→  itemIndices: ArrayLike<number>,
+   457→   457→  hariAktif: number = cols.d,
+   458→   458→): SoResults {
+   459→   459→  for (let k = 0; k < itemIndices.length; k++) {
+   460→   460→    computeItem(cols, res, itemIndices[k], hariAktif)
+   461→   461→  }
+   462→   462→  rebuildDailyAggregates(cols, res, hariAktif)
+   463→   463→  return res
+   464→   464→}
+   465→   465→
+   466→   466→/* ==========================================================================
+   467→   467→ * PEMBANDING "NAIVE" — implementasi obyek per baris seperti lazim ditulis.
+   468→   468→ * Dipakai HANYA untuk benchmark perbandingan kecepatan (output identik).
+   469→   469→ * ========================================================================== */
+   470→   470→export interface NaiveRow {
+   471→   471→  kode: string
+   472→   472→  hari: number
+   473→   473→  bm: number
+   474→   474→  bk: number
+   475→   475→  bom: number
+   476→   476→  waste: number
+   477→   477→  wasteKet: number
+   478→   478→  susut: number
+   479→   479→  trial: number
+   480→   480→  fisik: number | null
+   481→   481→}
+   482→   482→
+   483→   483→export function computeNaive(
+   484→   484→  stokAwalMap: Map<string, number>,
+   485→   485→  rows: NaiveRow[],
+   486→   486→  mode: ChainMode,
+   487→   487→): {
+   488→   488→  deviasi: Map<string, number>
+   489→   489→  loss: Map<string, number>
+   490→   490→  teori: Map<string, number>
+   491→   491→} {
+   492→   492→  // kelompokkan per item dengan Map of array (alokasi berat, lookup berulang)
+   493→   493→  const perItem = new Map<string, NaiveRow[]>()
+   494→   494→  for (const r of rows) {
+   495→   495→    let arr = perItem.get(r.kode)
+   496→   496→    if (!arr) {
+   497→   497→      arr = []
+   498→   498→      perItem.set(r.kode, arr)
+   499→   499→    }
+   500→   500→    arr.push(r)
+   501→   501→  }
+   502→   502→  const deviasi = new Map<string, number>()
+   503→   503→  const loss = new Map<string, number>()
+   504→   504→  const teori = new Map<string, number>()
+   505→   505→  for (const [kode, arr] of perItem) {
+   506→   506→    arr.sort((a, b) => a.hari - b.hari)
+   507→   507→    let base = stokAwalMap.get(kode) ?? 0
+   508→   508→    let teo = stokAwalMap.get(kode) ?? 0
+   509→   509→    for (const r of arr) {
+   510→   510→      teo = teo + r.bm - r.bk - r.bom - r.waste - r.susut - r.trial
+   511→   511→      teori.set(`${kode}#${r.hari}`, teo)
+   512→   512→      if (r.fisik !== null && r.fisik !== undefined) {
+   513→   513→        const dev = r.fisik - (base + r.bm - r.bk - r.bom)
+   514→   514→        deviasi.set(`${kode}#${r.hari}`, dev)
+   515→   515→        loss.set(`${kode}#${r.hari}`, dev + r.waste + r.susut + r.trial)
+   516→   516→        if (mode === 'fisik') base = r.fisik
+   517→   517→        else base = teo
+   518→   518→      } else if (mode === 'fisik') {
+   519→   519→        base = base + r.bm - r.bk - r.bom - r.waste - r.susut - r.trial
+   520→   520→      } else {
+   521→   521→        base = teo
+   522→   522→      }
+   523→   523→    }
+   524→   524→  }
+   525→   525→  return { deviasi, loss, teori }
+   526→   526→}
+   527→   527→
+   528→   528→/* ==========================================================================
+   529→   529→ * VALIDASI RUMUS — fixture dari Modul Panduan (output wajib identik)
+   530→   530→ * ========================================================================== */
+   531→   531→export interface ValidationCase {
+   532→   532→  nama: string
+   533→   533→  detail: string
+   534→   534→  pass: boolean
+   535→   535→  expected?: string
+   536→   536→  got?: string
+   537→   537→}
+   538→   538→
+   539→   539→function fixture(n: number, d: number): { cols: SoColumns; res: SoResults } {
+   540→   540→  const cols = allocColumns(n, d)
+   541→   541→  const res = allocResults(n, d, 'fisik')
+   542→   542→  return { cols, res }
+   543→   543→}
+   544→   544→
+   545→   545→/**
+   546→   546→ * Validasi mandiri seluruh rumus inti. Menjalankan fixture dari:
+   547→   547→ *  - Bab 9.2 contoh AYAM CRISPY (DEVIASI -4, WASTE -2, SUSUT 0, TRIAL -1 -> LOSS/SURPLUS -1)
+   548→   548→ *  - Bab 8.4 Kasus 14 (Tabel 11) sedotan hitam: masukan telat -> +500 lalu -500, akumulasi 0
+   549→   549→ *  - Aturan rolling: tgl 1 pakai stok awal; tgl 2-31 pakai stok kemarin
+   550→   550→ *  - Loss/Surplus = Deviasi - Waste - Susut - Trial (konvensi tanda negatif)
+   551→   551→ *  - Stok akhir seharusnya = rumus 2.4 (7 komponen)
+   552→   552→ */
+   553→   553→export function runValidations(): ValidationCase[] {
+   554→   554→  const cases: ValidationCase[] = []
+   555→   555→
+   556→   556→  // ---- Kasus 1: contoh Bab 9.2 (AYAM CRISPY) ----
+   557→   557→  {
+   558→   558→    const { cols, res } = fixture(1, 31)
+   559→   559→    const i = 0
+   560→   560→    cols.stokAwal[i] = 100
+   561→   561→    // hari 1: tidak ada BM/BK/BOM; waste 2, trial 1, susut 0; fisik 96
+   562→   562→    cols.waste[i * 31] = 2
+   563→   563→    cols.trial[i * 31] = 1
+   564→   564→    cols.fisik[i * 31] = 96
+   565→   565→    cols.fisikAda[i * 31] = 1
+   566→   566→    computeAll(cols, res)
+   567→   567→    const dev = res.deviasi[0]
+   568→   568→    const ls = res.loss[0]
+   569→   569→    cases.push({
+   570→   570→      nama: 'Contoh Bab 9.2 — AYAM CRISPY',
+   571→   571→      detail:
+   572→   572→        'Stok awal 100, waste 2, trial 1, susut 0, fisik 96 → DEVIASI harus -4, LOSS/SURPLUS harus -1',
+   573→   573→      pass: Math.abs(dev - -4) < 1e-9 && Math.abs(ls - -1) < 1e-9,
+   574→   574→      expected: 'DEVIASI -4, LOSS/SURPLUS -1',
+   575→   575→      got: `DEVIASI ${dev}, LOSS/SURPLUS ${ls}`,
+   576→   576→    })
+   577→   577→    // teori = 100 - 2 - 1 = 97
+   578→   578→    cases.push({
+   579→   579→      nama: 'Rumus 2.4 — Stok seharusnya (7 komponen)',
+   580→   580→      detail: 'Stok akhir seharusnya = 100 + 0 - 0 - 0 - 2 - 0 - 1 = 97',
+   581→   581→      pass: Math.abs(res.teori[0] - 97) < 1e-9,
+   582→   582→      expected: '97',
+   583→   583→      got: `${res.teori[0]}`,
+   584→   584→    })
+   585→   585→  }
+   586→   586→
+   587→   587→  // ---- Kasus 2: rolling — tgl 1 stok awal, tgl 2 pakai fisik kemarin ----
+   588→   588→  {
+   589→   589→    const { cols, res } = fixture(1, 31)
+   590→   590→    const i = 0
+   591→   591→    cols.stokAwal[i] = 1000
+   592→   592→    cols.bm[i * 31] = 100
+   593→   593→    cols.fisik[i * 31] = 950 // deviasi hari 1 = 950 - 1100 = -150
+   594→   594→    cols.fisikAda[i * 31] = 1
+   595→   595→    cols.bom[i * 31 + 1] = 50 // hari 2 pakai 50
+   596→   596→    cols.fisik[i * 31 + 1] = 900
+   597→   597→    cols.fisikAda[i * 31 + 1] = 1
+   598→   598→    computeAll(cols, res)
+   599→   599→    // hari 2: base = fisik kemarin = 950 (BUKAN 1100 stok seharusnya)
+   600→   600→    // deviasi = 900 - (950 + 0 - 0 - 50) = 0
+   601→   601→    const dev2 = res.deviasi[i * 31 + 1]
+   602→   602→    cases.push({
+   603→   603→      nama: 'Rolling stock — tanggal 2 pakai stok kemarin (fisik)',
+   604→   604→      detail:
+   605→   605→        'Stok awal 1000, BM 100, fisik tgl 1 = 950. Tgl 2: base harus 950 (fisik kemarin), bukan 1100. BOM tgl 2 = 50, fisik 900 → deviasi tgl 2 = 0',
+   606→   606→      pass: Math.abs(dev2 - 0) < 1e-9 && Math.abs(res.base[i * 31 + 1] - 950) < 1e-9,
+   607→   607→      expected: 'base tgl 2 = 950, deviasi tgl 2 = 0',
+   608→   608→      got: `base tgl 2 = ${res.base[i * 31 + 1]}, deviasi tgl 2 = ${dev2}`,
+   609→   609→    })
+   610→   610→  }
+   611→   611→
+   612→   612→  // ---- Kasus 3: hari tanpa SO — ekspektasi berantai ----
+   613→   613→  {
+   614→   614→    const { cols, res } = fixture(1, 31)
+   615→   615→    const i = 0
+   616→   616→    cols.stokAwal[i] = 100
+   617→   617→    cols.bom[i * 31] = 10 // hari 1 TIDAK di-SO
+   618→   618→    cols.bom[i * 31 + 1] = 10 // hari 2 di-SO
+   619→   619→    cols.fisikAda[i * 31 + 1] = 1
+   620→   620→    cols.fisik[i * 31 + 1] = 78 // 100 -10 -10 - 2(unexplained)
+   621→   621→    computeAll(cols, res)
+   622→   622→    // base hari 2 = 100 - 10 = 90 (ekspektasi berantai karena kemarin tidak SO)
+   623→   623→    const dev2 = res.deviasi[i * 31 + 1]
+   624→   624→    cases.push({
+   625→   625→      nama: 'Hari tanpa SO — base pakai ekspektasi berantai',
+   626→   626→      detail:
+   627→   627→        'Stok awal 100, hari 1 tidak di-SO dan BOM 10, hari 2 BOM 10 fisik 78 → base tgl 2 = 90, deviasi = 78 - 80 = -2',
+   628→   628→      pass: Math.abs(res.base[i * 31 + 1] - 90) < 1e-9 && Math.abs(dev2 - -2) < 1e-9,
+   629→   629→      expected: 'base 90, deviasi -2',
+   630→   630→      got: `base ${res.base[i * 31 + 1]}, deviasi ${dev2}`,
+   631→   631→    })
+   632→   632→  }
+   633→   633→
+   634→   634→  // ---- Kasus 4: Kasus 14 / Tabel 11 — masukan telat sehari ----
+   635→   635→  {
+   636→   636→    const { cols, res } = fixture(1, 31)
+   637→   637→    const i = 0
+   638→   638→    cols.stokAwal[i] = 1000
+   639→   639→    // tgl 1 = "tgl 4" pada Tabel 11: barang sudah ada (fisik 1500), masukan BELUM diinput
+   640→   640→    cols.fisik[i * 31] = 1500
+   641→   641→    cols.fisikAda[i * 31] = 1
+   642→   642→    // tgl 2 = "tgl 5": masukan 500 diinput, fisik tetap 1500
+   643→   643→    cols.bm[i * 31 + 1] = 500
+   644→   644→    cols.fisik[i * 31 + 1] = 1500
+   645→   645→    cols.fisikAda[i * 31 + 1] = 1
+   646→   646→    computeAll(cols, res)
+   647→   647→    const dev1 = res.deviasi[i * 31]
+   648→   648→    const dev2 = res.deviasi[i * 31 + 1]
+   649→   649→    const akum = res.akumDev[i * 31 + 1]
+   650→   650→    cases.push({
+   651→   651→      nama: 'Kasus 14 (Tabel 11) — masukan telat sehari',
+   652→   652→      detail:
+   653→   653→        'Sedotan: stok awal 1000, barang tiba sebelum SO (fisik 1500) tapi BM 500 baru diinput besoknya. Harus: deviasi +500 (surplus palsu) lalu -500, AKUMULASI tetap 0 — tidak ada barang hilang',
+   654→   654→      pass:
+   655→   655→        Math.abs(dev1 - 500) < 1e-9 &&
+   656→   656→        Math.abs(dev2 - -500) < 1e-9 &&
+   657→   657→        Math.abs(akum - 0) < 1e-9,
+   658→   658→      expected: 'deviasi +500 lalu -500, akumulasi 0',
+   659→   659→      got: `deviasi ${dev1} lalu ${dev2}, akumulasi ${akum}`,
+   660→   660→    })
+   661→   661→  }
+   662→   662→
+   663→   663→  // ---- Kasus 5: Loss/Surplus mengurangi komponen terjelaskan ----
+   664→   664→  {
+   665→   665→    const { cols, res } = fixture(1, 31)
+   666→   666→    const i = 0
+   667→   667→    cols.stokAwal[i] = 500
+   668→   668→    cols.waste[i * 31] = 20
+   669→   669→    cols.susut[i * 31] = 5
+   670→   670→    cols.trial[i * 31] = 5
+   671→   671→    cols.fisik[i * 31] = 470 // gap -30 = 20+5+5 terjelaskan... fisik = 500-30
+   672→   672→    cols.fisikAda[i * 31] = 1
+   673→   673→    computeAll(cols, res)
+   674→   674→    const dev = res.deviasi[0]
+   675→   675→    const ls = res.loss[0]
+   676→   676→    // deviasi = 470 - 500 = -30 ; loss = -30 + 20 + 5 + 5 = 0 (semua terjelaskan)
+   677→   677→    cases.push({
+   678→   678→      nama: 'Loss/Surplus = Deviasi - Waste - Susut - Trial',
+   679→   679→      detail:
+   680→   680→        'Waste 20 + susut 5 + trial 5 semuanya terinput dan terjadi → deviasi -30 harus TERJELASKIN SEMUA: LOSS/SURPLUS = 0',
+   681→   681→      pass: Math.abs(dev - -30) < 1e-9 && Math.abs(ls - 0) < 1e-9,
+   682→   682→      expected: 'deviasi -30, loss/surplus 0',
+   683→   683→      got: `deviasi ${dev}, loss/surplus ${ls}`,
+   684→   684→    })
+   685→   685→  }
+   686→   686→
+   687→   687→  // ---- Kasus 6: lupa input waste → loss tanpa penjelasan (Tabel 8) ----
+   688→   688→  {
+   689→   689→    const { cols, res } = fixture(1, 31)
+   690→   690→    const i = 0
+   691→   691→    cols.stokAwal[i] = 200
+   692→   692→    cols.fisik[i * 31] = 190 // 10 terbuang tapi TIDAK diinput waste
+   693→   693→    cols.fisikAda[i * 31] = 1
+   694→   694→    computeAll(cols, res)
+   695→   695→    const ls = res.loss[0]
+   696→   696→    cases.push({
+   697→   697→      nama: 'Tabel 8 — lupa input waste → loss tanpa penjelasan',
+   698→   698→      detail:
+   699→   699→        'Stok awal 200, fisik 190 (10 terbuang, waste tidak diinput) → LOSS/SURPLUS harus -10 (muncul sebagai loss tanpa penjelasan)',
+   700→   700→      pass: Math.abs(ls - -10) < 1e-9,
+   701→   701→      expected: 'loss/surplus -10',
+   702→   702→      got: `loss/surplus ${ls}`,
+   703→   703→    })
+   704→   704→  }
+   705→   705→
+   706→   706→  // ---- Kasus 7: identitas incremental vs recompute penuh ----
+   707→   707→  {
+   708→   708→    const { cols, res } = fixture(24, 31)
+   709→   709→    let seed = 12345
+   710→   710→    const rnd = () => {
+   711→   711→      seed = (seed * 1664525 + 1013904223) >>> 0
+   712→   712→      return seed / 4294967296
+   713→   713→    }
+   714→   714→    for (let i2 = 0; i2 < 24; i2++) {
+   715→   715→      cols.stokAwal[i2] = Math.round(rnd() * 900 + 100)
+   716→   716→      for (let d = 0; d < 31; d++) {
+   717→   717→        const idx = i2 * 31 + d
+   718→   718→        cols.bm[idx] = Math.round(rnd() * 40)
+   719→   719→        cols.bom[idx] = Math.round(rnd() * 25)
+   720→   720→        cols.waste[idx] = rnd() < 0.2 ? Math.round(rnd() * 8) : 0
+   721→   721→        cols.susut[idx] = rnd() < 0.3 ? Math.round(rnd() * 3) : 0
+   722→   722→        cols.trial[idx] = rnd() < 0.1 ? Math.round(rnd() * 4) : 0
+   723→   723→        if (rnd() < 0.9) {
+   724→   724→          cols.fisikAda[idx] = 1
+   725→   725→          const teor =
+   726→   726→            res.teori[idx - 1] ?? cols.stokAwal[i2] // dummy, dihitung manual di bawah
+   727→   727→          void teor
+   728→   728→          cols.fisik[idx] = 50 + Math.round(rnd() * 30)
+   729→   729→        }
+   730→   730→      }
+   731→   731→    }
+   732→   732→    computeAll(cols, res)
+   733→   733→    const full = cloneResults(res)
+   734→   734→    // ubah beberapa sel lalu recompute incremental item tsb
+   735→   735→    cols.bm[3 * 31 + 5] += 17
+   736→   736→    cols.waste[7 * 31 + 2] += 4
+   737→   737→    cols.fisik[11 * 31 + 9] -= 6
+   738→   738→    computeItems(cols, res, [3, 7, 11])
+   739→   739→    const resFull = allocResults(24, 31, 'fisik')
+   740→   740→    computeAll(cols, resFull)
+   741→   741→    let same = true
+   742→   742→    for (let idx = 0; idx < 24 * 31; idx++) {
+   743→   743→      if (
+   744→   744→        res.deviasi[idx] !== resFull.deviasi[idx] ||
+   745→   745→        res.loss[idx] !== resFull.loss[idx] ||
+   746→   746→        res.teori[idx] !== resFull.teori[idx] ||
+   747→   747→        res.akumLoss[idx] !== resFull.akumLoss[idx]
+   748→   748→      ) {
+   749→   749→        same = false
+   750→   750→        break
+   751→   751→      }
+   752→   752→    }
+   753→   753→    void full
+   754→   754→    cases.push({
+   755→   755→      nama: 'Identitas hasil — incremental == recompute penuh',
+   756→   756→      detail:
+   757→   757→        'Ubah 3 sel acak, recompute incremental 3 item → seluruh 744 sel hasil harus identik dengan recompute penuh',
+   758→   758→      pass: same,
+   759→   759→      expected: 'identik',
+   760→   760→      got: same ? 'identik' : 'berbeda',
+   761→   761→    })
+   762→   762→  }
+   763→   763→
+   764→   764→  return cases
+   765→   765→}
+   766→   766→
+   767→   767→/* ==========================================================================
+   768→   768→ * BENCHMARK
+   769→   769→ * ========================================================================== */
+   770→   770→export interface BenchReport {
+   771→   771→  cells: number // n * d
+   772→   772→  items: number
+   773→   773→  days: number
+   774→   774→  iterations: number
+   775→   775→  /** waktu recompute penuh terbaik (ms) */
+   776→   776→  bestMs: number
+   777→   777→  avgMs: number
+   778→   778→  /** throughput sel/detik (n*d per recompute) */
+   779→   779→  cellsPerSec: number
+   780→   780→  /** waktu recompute incremental satu item (ms) */
+   781→   781→  incrementalMs: number
+   782→   782→  /** waktu naive (ms) untuk dataset yang sama */
+   783→   783→  naiveMs: number
+   784→   784→  speedup: number
+   785→   785→  /** waktu parse baris/detik */
+   786→   786→  rowsPerSec: number
+   787→   787→  engine: 'worker' | 'main'
+   788→   788→  at: number
+   789→   789→}
+   790→   790→
+   791→   791→export function benchEngine(
+   792→   792→  cols: SoColumns,
+   793→   793→  res: SoResults,
+   794→   794→  hariAktif: number,
+   795→   795→  iterations = 30,
+   796→   796→): { bestMs: number; avgMs: number; incrementalMs: number; cells: number } {
+   797→   797→  const t0 = performance.now()
+   798→   798→  computeAll(cols, res, hariAktif) // warm-up (JIT)
+   799→   799→  const warm = performance.now() - t0
+   800→   800→  let best = Infinity
+   801→   801→  let total = 0
+   802→   802→  const iters = Math.max(3, iterations)
+   803→   803→  for (let k = 0; k < iters; k++) {
+   804→   804→    const s = performance.now()
+   805→   805→    computeAll(cols, res, hariAktif)
+   806→   806→    const e = performance.now() - s
+   807→   807→    if (e < best) best = e
+   808→   808→    total += e
+   809→   809→  }
+   810→   810→  const one = [0]
+   811→   811→  const t1 = performance.now()
+   812→   812→  for (let k = 0; k < 1000; k++) computeItems(cols, res, one, hariAktif)
+   813→   813→  const incMs = (performance.now() - t1) / 1000
+   814→   814→  return {
+   815→   815→    bestMs: best,
+   816→   816→    avgMs: total / iters,
+   817→   817→    incrementalMs: incMs,
+   818→   818→    cells: cols.n * cols.d,
+   819→   819→  }
+   820→   820→}
+   821→   821→
