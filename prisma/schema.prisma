@@ -1,8 +1,5 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+// Prisma schema — Laporan Stock Opname
+// Dataset (1 workbook/bulan) -> Item (191 item database) -> DailyCell (item x hari 1..31)
 
 generator client {
   provider = "prisma-client-js"
@@ -13,20 +10,56 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  name      String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+model Dataset {
+  id        String      @id @default(cuid())
+  nama      String
+  bulan     Int
+  tahun     Int
+  hariAktif Int         @default(31)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  items     Item[]
+  cells     DailyCell[]
 }
 
-model Post {
-  id        String   @id @default(cuid())
-  title     String
-  content   String?
-  published Boolean  @default(false)
-  authorId  String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+model Item {
+  id          String      @id @default(cuid())
+  datasetId   String
+  dataset     Dataset     @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  urutan      Int
+  kode        String
+  nama        String
+  satuan      String
+  qtyKonversi Float
+  satuanDasar String
+  kategori    String
+  status      String      @default("DEVIASI")
+  bolehWaste  Boolean     @default(true)
+  bolehSusut  Boolean     @default(true)
+  bolehTrial  Boolean     @default(true)
+  saldoAwal   Float       @default(0)
+  cells       DailyCell[]
+
+  @@unique([datasetId, kode])
+  @@index([datasetId, urutan])
+}
+
+model DailyCell {
+  id        String  @id @default(cuid())
+  datasetId String
+  dataset   Dataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  itemId    String
+  item      Item    @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  hari      Int
+  bm        Float   @default(0)
+  bk        Float   @default(0)
+  bom       Float   @default(0)
+  waste     Float   @default(0)
+  wasteKet  Int     @default(0)
+  susut     Float   @default(0)
+  trial     Float   @default(0)
+  fisik     Float?
+
+  @@unique([itemId, hari])
+  @@index([datasetId])
 }
