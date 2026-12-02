@@ -1,0 +1,502 @@
+   901→  Penjualan dobel atau     Pemakaian BOM         POSITIF: surplus palsu
+   902→  salah jumlah lebih besar berlebih sehingga     
+   903→                           seharusnya terlalu    
+   904→                           kecil                 
+   905→
+   906→  Lupa input waste, susut, Terlalu besar sebesar NEGATIF: loss tanpa
+   907→  atau trial               nilai yang tidak      penjelasan pada
+   908→                           dicatat               Loss/Surplus
+   909→
+   910→  Waste diinput terlalu    Terlalu kecil sebesar POSITIF: surplus palsu,
+   911→  besar, misalnya masih    kelebihan angka waste angka waste bengkak
+   912→  termasuk kemasan                               
+   913→
+   914→  Stok awal atau angka     Tergeser sejak awal   Satu arah konsisten dan
+   915→  konversi database salah  bulan untuk seluruh   makin membesar sepanjang
+   916→                           tanggal               bulan
+   917→  ------------------------------------------------------------------------
+   918→
+   919→POSITIF pada tabel berarti stok fisik lebih besar dari seharusnya
+   920→(surplus), NEGATIF berarti fisik lebih kecil (loss), mengikuti konvensi
+   921→tanda pada sheet CEK DEVIASI HARIAN. Tabel ini dibaca dua arah: sebelum
+   922→input untuk mencegah, dan setelah laporan terbaca untuk menebak penyebab
+   923→seperti dibahas pada subbab 8.8.
+   924→
+   925→## **8.2 Kasus pada Input Barang Masuk dan Keluar (Kasus 1-7)**
+   926→
+   927→Tujuh kasus pertama adalah kesalahan yang paling sering terjadi pada
+   928→sheet INPUT BARANG MASUK dan INPUT BARANG KELUAR. Arah deviasinya selalu
+   929→mengikuti peta pada subbab 8.1.
+   930→
+   931→**Tabel 9. Kasus 1-7: kesalahan pada input barang masuk dan keluar**
+   932→
+   933→  -----------------------------------------------------------------------
+   934→  **Kasus**             **Gejala dan Arah      **Pencegahan dan Saran**
+   935→                        Deviasi**              
+   936→  --------------------- ---------------------- --------------------------
+   937→  Kasus 1. Lupa input   Deviasi POSITIF        Input pada hari yang sama;
+   938→  barang masuk,         sebesar nilai masukan  sediakan map khusus surat
+   939→  misalnya surat jalan  muncul pada tanggal    jalan belum diinput di
+   940→  tercecer              saat barang sudah      meja admin dan pastikan
+   941→                        dihitung fisik tetapi  map kosong sebelum file
+   942→                        masukannya belum       ditutup
+   943→                        diinput; angka ini     
+   944→                        menutup sendiri        
+   945→                        setelah masukan        
+   946→                        ditemukan dan diinput  
+   947→
+   948→  Kasus 2. Input barang Deviasi NEGATIF        Satu surat jalan hanya
+   949→  masuk dobel           sebesar nilai dobel;   diinput satu kali; beri
+   950→                        penyebab paling umum   paraf pada surat jalan
+   951→                        pergantian shift atau  yang sudah diinput dan
+   952→                        mengulang input        cocokkan jumlah surat
+   953→                        setelah file sempat    jalan dengan daftar input
+   954→                        error                  hari itu
+   955→
+   956→  Kasus 3. Retur ke     Deviasi NEGATIF palsu  Setiap retur wajib
+   957→  pemasok tidak diinput karena fisik sudah     berdokumen dan diinput
+   958→  sebagai barang keluar turun tetapi teori     pada sheet INPUT BARANG
+   959→                        masih memuat barangnya KELUAR pada hari yang sama
+   960→
+   961→  Kasus 4. Masukan      Deviasi plus pada satu Tetapkan aturan baku:
+   962→  diinput pada tanggal  hari lalu normal       tanggal input selalu sama
+   963→  yang berbeda dengan   kembali di hari        dengan tanggal surat jalan
+   964→  tanggal penerimaan    berikutnya; dibahas    diterima, bukan tanggal
+   965→  fisik                 mendalam pada subbab   data diketik
+   966→                        8.4                    
+   967→
+   968→  Kasus 5. Surat jalan  Deviasi NEGATIF        Hitung fisik barang saat
+   969→  diinput sesuai kertas sebesar selisih kurang penerimaan sebelum
+   970→  padahal barangnya     kirim karena fisik     menginput; selisih dibuat
+   971→  kurang kirim          lebih kecil dari teori berita acara dan diinput
+   972→                                               sebagai penyesuaian pada
+   973→                                               hari itu
+   974→
+   975→  Kasus 6. Salah        Konversi ke satuan     Baca ulang baris
+   976→  sub-satuan saat input dasar meledak sehingga sub-satuan sebelum
+   977→  masukan, misalnya     deviasi item itu tidak mengetik, sama seperti
+   978→  angka ctn diisikan    wajar besarnya, bisa   aturan pada sheet INPUT SO
+   979→  pada baris bib        positif atau negatif   HARIAN; bandingkan dengan
+   980→                        tergantung arah angka  KONVERSI DATABASE
+   981→
+   982→  Kasus 7. Barang       Deviasi NEGATIF tanpa  Gunakan daftar kanal
+   983→  keluar non penjualan  penjelasan sebesar     pengeluaran baku dan form
+   984→  seperti mutasi antar  nilai barang yang      pengeluaran bernomor agar
+   985→  store atau pemakaian  keluar                 tidak ada pengeluaran
+   986→  kegiatan luar tidak                          tanpa input
+   987→  diinput                                      
+   988→  -----------------------------------------------------------------------
+   989→
+   990→## **8.3 Kasus pada Input SO Fisik Harian (Kasus 8-13)**
+   991→
+   992→Enam kasus berikut terjadi pada sheet INPUT SO HARIAN, baik saat
+   993→menghitung fisik maupun saat menyalin hasil hitung ke file.
+   994→
+   995→**Tabel 10. Kasus 8-13: kesalahan pada input SO fisik harian**
+   996→
+   997→  -----------------------------------------------------------------------
+   998→  **Kasus**             **Gejala dan Arah      **Pencegahan dan Saran**
+   999→                        Deviasi**              
+  1000→  --------------------- ---------------------- --------------------------
+  1001→  Kasus 8. Salah baris  Deviasi item itu       Cek baris sub-satuan
+  1002→  sub-satuan saat       meledak tidak wajar    sebelum mengetik; jangan
+  1003→  menyalin hitungan,    karena konversi antar  menyalin hasil hitung
+  1004→  misalnya angka ctn    sub-satuan bisa        sambil mengerjakan hal
+  1005→  diisikan pada baris   berbeda puluhan kali   lain
+  1006→  ml                                           
+  1007→
+  1008→  Kasus 9. Salah baca   Deviasi sebesar        Hitung ulang item bernilai
+  1009→  atau salah tulis      selisih salah baca;    besar dua kali; baca ulang
+  1010→  hitungan, misalnya 10 biasanya berupa angka  angka saat menyalin;
+  1011→  menjadi 100 atau 1,5  bulat besar yang aneh  gunakan dua orang untuk
+  1012→  menjadi 15            pada satu item saja    item besar
+  1013→
+  1014→  Kasus 10. Satu lokasi Fisik tercatat terlalu Jadikan daftar lokasi
+  1015→  penyimpanan terlewat  kecil sehingga deviasi sebagai checklist SO;
+  1016→  saat menghitung,      NEGATIF palsu sebesar  penghitungan belum boleh
+  1017→  misalnya chiller,     seluruh stok di lokasi dinyatakan selesai sebelum
+  1018→  freezer, gudang       itu                    semua lokasi tercoret di
+  1019→  kering, atau display                         daftar
+  1020→
+  1021→  Kasus 11. Item yang   Fisik tercatat terlalu Jumlahkan dulu di kertas
+  1022→  sama terhitung dua    besar sehingga deviasi kerja untuk item yang
+  1023→  kali di dua lokasi    POSITIF palsu          tersimpan di beberapa
+  1024→  atau tersalin ke dua                         lokasi, lalu input satu
+  1025→  baris                                        angka pada satu baris
+  1026→
+  1027→  Kasus 12. SO          Barang terpakai atau   Lakukan SO pada jam stop
+  1028→  dilakukan sementara   diterima di tengah     operasional; untuk resto
+  1029→  operasional masih     penghitungan sehingga  24 jam ikuti aturan Promix
+  1030→  berjalan atau belum   deviasi muncul dua     jam 4 sesuai butir 5
+  1031→  stop penjualan        arah tanpa pola yang   PANDUAN dan selesaikan
+  1032→                        bisa ditelusuri        input penjualan sebelum
+  1033→                                               membaca deviasi
+  1034→
+  1035→  Kasus 13. Angka SO    Deviasi muncul pada    Periksa header kolom
+  1036→  fisik diinput ke      tanggal yang salah     tanggal sebelum mengetik;
+  1037→  kolom tanggal yang    sedangkan tanggal      jika terlanjur, pindahkan
+  1038→  salah, misalnya SO    sebenarnya kosong atau angka ke kolom yang benar,
+  1039→  hari ini masuk kolom  aneh                   jangan menambah angka baru
+  1040→  kemarin                                      untuk menutupi
+  1041→  -----------------------------------------------------------------------
+  1042→
+  1043→## **8.4 Kasus Ketidaksesuaian Tanggal dan Cut-Off (Kasus 14-17)**
+  1044→
+  1045→Kesalahan tanggal adalah keluarga penyebab deviasi yang paling sering
+  1046→disalahpahami karena angkanya besar padahal tidak ada barang yang
+  1047→hilang. Kerangkanya adalah konsep titik potong (cut-off): stock opname
+  1048→menetapkan posisi stok pada satu titik waktu tertentu, sehingga barang
+  1049→yang sudah ada di gudang pada saat SO tanggal 4 tetapi baru diinput pada
+  1050→tanggal 5 (atau sebaliknya) akan membuat dua laporan harian salah
+  1051→sekaligus meskipun akumulasi bulan tetap benar.
+  1052→
+  1053→Contoh klasiknya: barang masuk diinput pada tanggal 5, sedangkan sheet
+  1054→INPUT SO HARIAN diisi untuk tanggal 4 karena barang sudah tiba dan
+  1055→tersimpan sebelum SO tanggal 4 dilakukan. Tabel berikut memperlihatkan
+  1056→jalannya deviasi memakai angka simulasi SEDOTAN HITAM dengan stok awal
+  1057→1.000 pcs dan masukan 500 pcs yang tiba malam tanggal 4.
+  1058→
+  1059→**Tabel 11. Contoh angka: masukan diinput tanggal 5, SO harian tanggal 4
+  1060→(seluruh angka dalam pcs)**
+  1061→
+  1062→  ---------------------------------------------------------------------------------------
+  1063→  **Tgl**   **SO      **Masukan**   **Stok    **Deviasi**   **Cara Membaca**
+  1064→            Fisik**                 Teori**                 
+  1065→  --------- --------- ------------- --------- ------------- -----------------------------
+  1066→  4         1.500     0 (ke kolom   1.000     +500          Barang sudah ada di gudang
+  1067→                      5)                                    dan sudah dihitung fisik,
+  1068→                                                            tetapi teori belum memuat
+  1069→                                                            masukannya sehingga muncul
+  1070→                                                            surplus palsu 500
+  1071→
+  1072→  5         1.500     500           1.500     0             Teori mengejar ketinggalan;
+  1073→                                                            deviasi palsu semalam
+  1074→                                                            menghilang sendiri dan
+  1075→                                                            akumulasi bulan tetap benar
+  1076→  ---------------------------------------------------------------------------------------
+  1077→
+  1078→Dua hal penting dari contoh itu. Pertama, tidak ada barang yang hilang:
+  1079→akumulasi deviasi tetap benar dan tanggal 5 kembali normal karena teori
+  1080→mengejar ketinggalan. Kedua, justru karena akumulasi tampak normal,
+  1081→penelusuran yang hanya melihat AKUMULASI DEVIASI ATAU TOTAL tidak akan
+  1082→menemukan masalah ini; gejalanya hanya terlihat pada CEK DEVIASI HARIAN.
+  1083→Varian sebaliknya juga berlaku: bila barang tiba setelah SO tanggal 4
+  1084→selesai tetapi masukannya dipaksa diinput ke tanggal 4, deviasi tanggal
+  1085→4 menjadi NEGATIF palsu 500 pcs dan besoknya normal kembali. Polanya
+  1086→satu: deviasi besar pada satu tanggal yang hilang sendiri keesokan
+  1087→harinya hampir selalu kesalahan tanggal, bukan kehilangan nyata.
+  1088→
+  1089→Kunci pencegahan adalah disiplin tanggal: tanggal input mengikuti
+  1090→tanggal dokumen kejadian, yaitu tanggal surat jalan diterima, tanggal
+  1091→kejadian waste, atau tanggal tutup kasir, bukan tanggal data diketik.
+  1092→Kalau jadwal penerimaan barang berdekatan dengan jam SO, lakukan SO
+  1093→setelah semua penerimaan selesai dan masukan sudah diinput. Yang tidak
+  1094→boleh dilakukan adalah menggeser tanggal input semata-mata agar angka
+  1095→deviasi terlihat bagus, karena itu sama dengan merapikan laporan dengan
+  1096→memindahkan masalah ke tanggal lain.
+  1097→
+  1098→**Tabel 12. Kasus 14-17: kesalahan tanggal dan cut-off**
+  1099→
+  1100→  -----------------------------------------------------------------------
+  1101→  **Kasus**             **Gejala dan Arah      **Pencegahan dan Saran**
+  1102→                        Deviasi**              
+  1103→  --------------------- ---------------------- --------------------------
+  1104→  Kasus 14. Masukan     Deviasi POSITIF satu   Input masukan sebelum
+  1105→  diinput ke tanggal    hari sebesar nilai     input SO; tanggal input
+  1106→  berikutnya padahal    masukan, besoknya      selalu sama dengan tanggal
+  1107→  barang sudah dihitung normal kembali,        surat jalan diterima
+  1108→  dalam SO hari         seperti contoh tabel   
+  1109→  berjalan              di atas                
+  1110→
+  1111→  Kasus 15. Masukan     Deviasi NEGATIF satu   Bila barang tiba di
+  1112→  dipaksa ke tanggal    hari sebesar nilai     sekitar jam SO, catat jam
+  1113→  berjalan padahal      masukan, besoknya      tiba pada surat jalan dan
+  1114→  barang tiba setelah   normal kembali         sepakati satu aturan
+  1115→  SO selesai                                   tanggal secara konsisten
+  1116→                                               untuk seluruh tim
+  1117→
+  1118→  Kasus 16. Waste yang  Deviasi tanggal 4      Input waste pada tanggal
+  1119→  terjadi tanggal 4     NEGATIF palsu; loss    kejadian; bila terlanjur,
+  1120→  diinput ke kolom      muncul di hari yang    pindahkan input ke kolom
+  1121→  tanggal 5             salah sehingga         yang benar, jangan
+  1122→                        penelusuran di tanggal menambah angka di tanggal
+  1123→                        4 tidak menemukan apa  lain
+  1124→                        pun                    
+  1125→
+  1126→  Kasus 17. SO diinput  Deviasi muncul di      Cek header kolom sebelum
+  1127→  ke kolom tanggal yang tanggal yang salah;    mengetik; untuk resto 24
+  1128→  salah atau penjualan  untuk resto 24 jam,    jam gunakan aturan Promix
+  1129→  lintas tengah malam   pemakaian dini hari    jam 4 secara konsisten
+  1130→  terpotong ke tanggal  tidak sejalan dengan   sebelum membaca deviasi
+  1131→  yang berbeda          tanggal penjualannya   
+  1132→  -----------------------------------------------------------------------
+  1133→
+  1134→## **8.5 Kasus pada Input Waste, Susut, dan Trial (Kasus 18-24)**
+  1135→
+  1136→Kesalahan pada sheet WASTE BAHAN dan PACKAGING, SUSUT, TRIAL BAHAN, dan
+  1137→TRIAL PORSI punya dua efek sekaligus: menggeser deviasi dan merusak
+  1138→kualitas analisa akhir bulan. Prinsip penimbangan yang dipakai adalah
+  1139→hubungan berat kotor, berat kemasan, dan berat bersih: berat bersih sama
+  1140→dengan berat kotor dikurangi berat kemasan (tare). Prinsip ini berlaku
+  1141→universal pada industri penerimaan barang dan dapur, dan menjadi kunci
+  1142→kasus yang paling sering terjadi berikut.
+  1143→
+  1144→**Tabel 13. Contoh angka: waste ditimbang masih termasuk kemasan (angka
+  1145→simulasi)**
+  1146→
+  1147→  -----------------------------------------------------------------------
+  1148→  **Besaran**         **Nilai**   **Penjelasan**
+  1149→  ------------------- ----------- ---------------------------------------
+  1150→  Berat di timbangan  1.200 gr    Waste ayam ditimbang masih menempel
+  1151→  (berat kotor)                   pada tray kemasan
+  1152→
+  1153→  Berat tray kosong   200 gr      Berat kemasan yang ikut tertimbang
+  1154→  (tare)                          
+  1155→
+  1156→  Waste ayam yang     1.000 gr    1.200 dikurangi 200; angka inilah yang
+  1157→  benar (berat                    wajib diinput
+  1158→  bersih)                         
+  1159→
+  1160→  Dampak bila yang    Bengkak 200 Deviasi ayam POSITIF 200 gr (surplus
+  1161→  diinput 1.200       gr          palsu) dan ANALISA WASTE menampilkan
+  1162→                                  ayam lebih besar dari kenyataan
+  1163→
+  1164→  Dampak pada item    Tidak       Tray yang ikut terbuang tidak diinput
+  1165→  tray kemasan        tercatat    sebagai waste kemasan sehingga deviasi
+  1166→                                  tray NEGATIF (loss palsu)
+  1167→  -----------------------------------------------------------------------
+  1168→
+  1169→Contoh di atas memperlihatkan efek ganda satu kesalahan: bahan tampak
+  1170→surplus palsu karena angka waste bengkak, sementara kemasan yang ikut
+  1171→terbuang justru tidak tercatat sehingga muncul loss palsu. Satu kejadian
+  1172→waste menghasilkan dua deviasi berlawanan pada dua item berbeda. Gejala
+  1173→seperti ini mudah dikenali: bahan dan kemasannya menyimpang berlawanan
+  1174→arah pada tanggal yang sama.
+  1175→
+  1176→**Tabel 14. Kasus 18-24: kesalahan pada input waste, susut, dan trial**
+  1177→
+  1178→  -----------------------------------------------------------------------
+  1179→  **Kasus**             **Gejala dan Arah      **Pencegahan dan Saran**
+  1180→                        Deviasi**              
+  1181→  --------------------- ---------------------- --------------------------
+  1182→  Kasus 18. Waste bahan Bahan: deviasi POSITIF Pisahkan isi dari kemasan
+  1183→  ditimbang masih       palsu dan angka waste  sebelum menimbang; gunakan
+  1184→  termasuk kemasan      bengkak; kemasan:      tombol tare atau nol pada
+  1185→  (kasus contoh di      deviasi NEGATIF palsu  timbangan; buat daftar
+  1186→  atas)                 karena tidak diinput   berat kemasan umum dan
+  1187→                                               tempel di area waste;
+  1188→                                               waste kemasan diinput pada
+  1189→                                               baris item kemasannya
+  1190→                                               sendiri
+  1191→
+  1192→  Kasus 19. Lupa input  Deviasi NEGATIF dan    Catat waste pada kertas
+  1193→  waste sama sekali     Loss/Surplus besar     log kejadian di area
+  1194→                        tanpa penjelasan pada  produksi lalu pindahkan ke
+  1195→                        tanggal itu            file sebelum tutup; jangan
+  1196→                                               mengandalkan ingatan di
+  1197→                                               akhir hari
+  1198→
+  1199→  Kasus 20. Waste       Angka deviasi benar    Isi penyebab saat kejadian
+  1200→  diinput tanpa mengisi tetapi ANALISA WASTE   masih segar; penyebab yang
+  1201→  kolom PENYEBAB        kehilangan bahan       direkonstruksi dari
+  1202→  TERJADINYA WASTE      analisa penyebab di    ingatan tidak bisa
+  1203→                        akhir bulan            dipercaya untuk analisa
+  1204→
+  1205→  Kasus 21. Waste kecil Menumpuk menjadi loss  Input berapa pun nilainya;
+  1206→  dianggap sepele dan   besar pada akumulasi   komponen kecil adalah
+  1207→  ditunda-tunda         meski tiap tanggal     penjelas deviasi yang sah
+  1208→                        tampak kecil           
+  1209→
+  1210→  Kasus 22. Susut       Deviasi NEGATIF yang   Input susut harian apa
+  1211→  dianggap wajar        seharusnya terjelaskan adanya; sheet ANALISA
+  1212→  sehingga tidak        oleh susut menjadi     SUSUT memakai data ini
+  1213→  diinput               loss tanpa penjelasan  untuk menemukan item
+  1214→                                               dengan penyimpanan buruk
+  1215→
+  1216→  Kasus 23. Trial,      Loss tak terjelaskan   Sepakati daftar baku
+  1217→  tester, mise en       sebesar nilai          kejadian yang wajib masuk
+  1218→  place, foto produk,   pemakaian nyata yang   waste atau trial dan
+  1219→  atau komplen          tidak tercatat         sosialisasikan ke seluruh
+  1220→  pelanggan tidak                              crew; trial porsi besar
+  1221→  diinput                                      lewat persetujuan
+  1222→                                               supervisor
+  1223→
+  1224→  Kasus 24. Waste atau  Dua item menyimpang    Gunakan kode item dari
+  1225→  trial diinput ke item berlawanan dengan      KONVERSI DATABASE saat
+  1226→  yang salah karena     angka sama besar       mencari baris, bukan
+  1227→  namanya mirip         (deviasi cermin)       mengetik sebagian nama
+  1228→  -----------------------------------------------------------------------
+  1229→
+  1230→## **8.6 Kasus pada Input Penjualan, POS, dan BOM (Kasus 25-30)**
+  1231→
+  1232→Kesalahan penjualan tidak menggeser stok seharusnya secara langsung,
+  1233→tetapi menggesernya lewat pemakaian bahan yang dihitung BOM dari jumlah
+  1234→menu terjual. Karena itu gejalanya muncul serempak pada beberapa bahan
+  1235→dari menu yang sama, dan paling terasa pada item kemasan karena beda
+  1236→kanal berarti beda kemasan.
+  1237→
+  1238→**Tabel 15. Kasus 25-30: kesalahan pada input penjualan dan BOM**
+  1239→
+  1240→  -----------------------------------------------------------------------
+  1241→  **Kasus**             **Gejala dan Arah      **Pencegahan dan Saran**
+  1242→                        Deviasi**              
+  1243→  --------------------- ---------------------- --------------------------
+  1244→  Kasus 25. Salah kanal Pemakaian BOM          Cocokkan nomor kasir dan
+  1245→  penjualan, Dine In vs terhitung dari kanal   kategori dengan print out
+  1246→  Take Away atau kasir  yang salah; item       POS sebelum input; ESB
+  1247→  00 vs 04              kemasan take away      menginput dua kanal, SOLIS
+  1248→                        seperti paper box dan  menginput All Category dan
+  1249→                        sedotan menyimpang     Dine In sesuai butir 3 dan
+  1250→                        besar meski bahan      4 PANDUAN
+  1251→                        makanan tampak wajar   
+  1252→
+  1253→  Kasus 26. Kanal Take  Penjualan kurang       Tandai checklist empat
+  1254→  Away terlewat dari    sehingga pemakaian BOM kanal input penjualan satu
+  1255→  input penjualan       kurang; deviasi        per satu setelah selesai
+  1256→                        NEGATIF pada bahan dan menginput
+  1257→                        kemasan take away      
+  1258→
+  1259→  Kasus 27. Promix jam  Penjualan dini hari    Ikuti aturan butir 5
+  1260→  4 tidak diisi padahal hilang sehingga        PANDUAN: cetak dan input
+  1261→  SO dilakukan di atas  pemakaian BOM kurang;  Promix jam 4 sebelum
+  1262→  jam 00.00 pada resto  deviasi NEGATIF pada   membaca deviasi tanggal
+  1263→  24 jam                bahan yang dipakai     kerja
+  1264→                        dini hari              
+  1265→
+  1266→  Kasus 28. Nota batal  Pemakaian BOM berlebih Rekonsiliasi daftar nota
+  1267→  ikut terhitung        sehingga deviasi       batal POS setiap tutup
+  1268→  sebagai penjualan     NEGATIF palsu; padahal kasir dan input porsinya
+  1269→                        porsi batal seharusnya pada sheet WASTE PORSI
+  1270→                        masuk waste kategori   CANCELNOTA yang sesuai
+  1271→                        nota batal             kanalnya
+  1272→
+  1273→  Kasus 29. Salah       Pemakaian bahan        Baca ulang angka sebelum
+  1274→  jumlah menu, misalnya melonjak sepuluh kali  enter; bandingkan total
+  1275→  10 menjadi 100        sehingga beberapa      porsi yang diinput dengan
+  1276→                        bahan dari menu itu    perkiraan omzet tanggal
+  1277→                        menyimpang negatif     itu
+  1278→                        besar sekaligus        
+  1279→
+  1280→  Kasus 30. Salah pilih Komposisi BOM salah    Verifikasi kode menu dari
+  1281→  menu yang namanya     sehingga deviasi       print out POS, bukan nama
+  1282→  mirip padahal         muncul pada bahan      lengkapnya saja
+  1283→  resepnya berbeda      tertentu dari menu     
+  1284→                        yang salah             
+  1285→  -----------------------------------------------------------------------
+  1286→
+  1287→## **8.7 Kasus pada KONVERSI DATABASE dan Stok Awal (Kasus 31-34)**
+  1288→
+  1289→Empat kasus terakhir bukan kesalahan ketik harian, melainkan kesalahan
+  1290→data acuan. Daya rusaknya lebih besar karena berlaku untuk seluruh
+  1291→tanggal sepanjang bulan.
+  1292→
+  1293→**Tabel 16. Kasus 31-34: kesalahan pada database dan stok awal**
+  1294→
+  1295→  -----------------------------------------------------------------------
+  1296→  **Kasus**             **Gejala dan Arah      **Pencegahan dan Saran**
+  1297→                        Deviasi**              
+  1298→  --------------------- ---------------------- --------------------------
+  1299→  Kasus 31. Kemasan     Seluruh konversi       Cek KONVERSI DATABASE pada
+  1300→  pemasok berubah (isi  masukan ke satuan      hari yang sama setiap ada
+  1301→  per ctn berubah)      dasar salah; deviasi   perubahan kemasan,
+  1302→  tetapi angka konversi kecil konsisten satu   khususnya item kemasan
+  1303→  tidak diperbarui      arah yang makin        seperti sterofoam, paper
+  1304→                        membesar sepanjang     box, cup, sedotan, dan
+  1305→                        bulan                  sendok plastik sesuai
+  1306→                                               butir 6 PANDUAN
+  1307→
+  1308→  Kasus 32. Stok awal   Seluruh bulan tergeser Verifikasi STOK AWAL
+  1309→  tidak sama dengan     satu arah sebesar      sebelum tanggal 1 diinput
+  1310→  hasil SO akhir bulan  selisihnya pada semua  sesuai prosedur Bab 3;
+  1311→  lalu                  tanggal                cocokkan dengan arsip SO
+  1312→                                               penutupan bulan sebelumnya
+  1313→
+  1314→  Kasus 33. Masukan     Sepasang deviasi       Cari baris memakai kode
+  1315→  atau SO diinput ke    cermin: satu item      item, bukan sebagian nama;
+  1316→  baris item yang salah POSITIF dan satu item  kenali pasangan item yang
+  1317→  karena kode atau nama NEGATIF dengan angka   mirip di database dan beri
+  1318→  mirip                 sama besar             penanda visual pada kertas
+  1319→                                               kerja
+  1320→
+  1321→  Kasus 34. Item baru   Barang diterima dan    Ajukan penambahan item ke
+  1322→  belum terdaftar pada  dipakai tanpa baris    pengelola database sebelum
+  1323→  KONVERSI DATABASE     input sehingga tidak   barang dipakai; sementara
+  1324→                        terkontrol sama sekali menunggu, catat di buku
+  1325→                                               mutasi manual dan laporkan
+  1326→                                               pada penutupan bulan
+  1327→  -----------------------------------------------------------------------
+  1328→
+  1329→## **8.8 Membaca Arah Deviasi untuk Menebak Penyebab**
+  1330→
+  1331→Bila laporan sudah terbaca dan angkanya menyimpang, urutan penelusuran
+  1332→paling efisien dimulai dari pola deviasinya, bukan dari item dengan
+  1333→angka terbesar. Selisih stok yang tidak terjelaskan pada praktiknya bisa
+  1334→datang dari banyak arah: bahan terbuang, tumpah, rusak, salah catat,
+  1335→sampai pemakaian tanpa dokumen, sehingga pemilahan pola adalah cara
+  1336→mempersempit daftar tersangka sebelum menelusuri.
+  1337→
+  1338→**Tabel 17. Pola deviasi dan dugaan penyebab yang dicek lebih dulu**
+  1339→
+  1340→  ------------------------------------------------------------------------
+  1341→  **Pola Deviasi**  **Dugaan Penyebab (cek          **Tempat Cek Pertama**
+  1342→                    berurutan)**                    
+  1343→  ----------------- ------------------------------- ----------------------
+  1344→  Deviasi POSITIF   Lupa input masukan (Kasus 1),   INPUT BARANG MASUK dan
+  1345→  besar pada satu   dobel hitung fisik (Kasus 11),  INPUT SO HARIAN
+  1346→  item, satu        salah baca angka (Kasus 9),     tanggal itu
+  1347→  tanggal           waste bengkak (Kasus 18)        
+  1348→
+  1349→  Deviasi NEGATIF   Lupa input waste, susut, trial, WASTE BAHAN dan
+  1350→  besar pada satu   atau barang keluar (Kasus       PACKAGING, SUSUT,
+  1351→  item, satu        19-23), dobel input masukan     TRIAL BAHAN, INPUT
+  1352→  tanggal           (Kasus 2), salah sub-satuan     BARANG KELUAR tanggal
+  1353→                    (Kasus 6 dan 8)                 itu
+  1354→
+  1355→  Deviasi besar     Kesalahan tanggal atau cut-off  Bandingkan tanggal
+  1356→  satu hari yang    (Kasus 14-17)                   surat jalan, tanggal
+  1357→  hilang sendiri                                    input, dan tanggal SO
+  1358→  besoknya,                                         
+  1359→  akumulasi normal                                  
+  1360→
+  1361→  Sepasang item     Salah baris atau salah item     Kedua item yang
+  1362→  menyimpang        saat input (Kasus 24 dan 33)    namanya mirip pada
+  1363→  berlawanan dengan                                 baris input
+  1364→  angka sama besar                                  
+  1365→
+  1366→  Deviasi kecil     Angka konversi berubah (Kasus   KONVERSI DATABASE dan
+  1367→  konsisten satu    31) atau stok awal salah (Kasus STOK AWAL
+  1368→  arah sepanjang    32)                             
+  1369→  bulan, makin                                      
+  1370→  membesar                                          
+  1371→
+  1372→  Hanya item        Salah kanal penjualan (Kasus    Sheet input penjualan
+  1373→  kemasan yang      25), Promix jam 4 kosong (Kasus dan input waste
+  1374→  menyimpang, bahan 27), waste kemasan tidak        kemasan
+  1375→  normal            diinput (Kasus 18)              
+  1376→
+  1377→  Bahan dan         Waste ditimbang bersama kemasan Kertas waste dan
+  1378→  kemasannya        (Kasus 18)                      timbangan di area
+  1379→  menyimpang                                        produksi
+  1380→  berlawanan pada                                   
+  1381→  tanggal sama                                      
+  1382→
+  1383→  Loss berulang     Pemakaian tanpa dokumen seperti Amatan lapangan dan
+  1384→  pada item         tester, komplen, atau mise en   spot check tanpa
+  1385→  bernilai besar    place (Kasus 23), atau          pengumuman
+  1386→  tanpa penjelasan  penyimpangan nyata              
+  1387→  ------------------------------------------------------------------------
+  1388→
+  1389→Batas waktu penelusuran sebaiknya disepakati di tingkat store, misalnya
+  1390→paling lama satu jam untuk satu kasus besar per hari. Kasus yang tidak
+  1391→selesai dicatat sebagai temuan Loss/Surplus pada catatan store beserta
+  1392→dugaan penyebabnya, lalu diteruskan kepada supervisor untuk keputusan
+  1393→penyesuaian atau penelusuran lanjutan. Dengan cara ini pekerjaan harian
+  1394→tetap berjalan meskipun penelusuran menemukan jalan buntu.
+  1395→
+  1396→## **8.9 Saran Praktik Terbaik**
+  1397→
+  1398→Saran berikut merangkum pencegahan dari 34 kasus di atas ditambah
+  1399→praktik lapangan yang paling berdampak pada kualitas laporan:
+  1400→
+
+[showing lines 901-1400 of 1915; use offset=1401 with limit to continue reading]

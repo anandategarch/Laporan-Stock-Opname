@@ -1,0 +1,663 @@
+     1→# PANDUAN MIGRASI — Perhitungan Berat ke Data Model
+     2→## Laporan Stock Opname (Full Power Query → Power Query + DAX)
+     3→
+     4→> **📦 STATUS FILE (UPDATE v9 — `F_Deviasi` EMISI LONG VERTIKAL + INDIKASI BARU):**
+     5→> deliverable **`Sampel Baru (Hasil Migrasi).xlsx`** kini memakai `F_Deviasi`
+     6→> **v9**: skema berubah dari 18 kolom (lebar) menjadi **10 kolom long vertikal** —
+     7→> setiap (item × hari × JENIS) kini diwakili **11 baris** (1 baris hasil + 10 baris
+     8→> rincian konteks: SO_KEMARIN, BARANG MASUK, BARANG KELUAR, BOM, STOK SEHARUSNYA,
+     9→> SO, STOCK AWAL, WASTE, SUSUT, TRIAL) → total baris 18.972 → **208.692**.
+    10→> **Angka pivot TIDAK berubah 1 sel pun** (paritas Sum of Value & [Akumulasi]
+    11→> 18.972/18.972 — baris konteks bernilai `Value=null` diabaikan SUM). Yang berubah:
+    12→> (1) **double-click sel pivot kini menampilkan kartu 11 baris ke bawah**
+    13→> (sebelumnya 1 baris × 18 kolom ke samping) — jauh lebih mudah dibaca;
+    14→> (2) kolom **Indikasi** kini **kode ringkas** (`R1+cek`, `R2`, `R3`, `R3+BM`,
+    15→> `WST-penuh/sebagian/lebih`, `NOISE`, `R4+`, `R5-`, `R0`, `COM<0-flag` —
+    16→> legenda lengkap di seksi **"LEGENDA INDIKASI v9"**) menggantikan kalimat
+    17→> panjang; **975 baris** mendapat label baru yang lebih tajam (204 `COM<0-flag`
+    18→> + 400 `WST-*` + 356 `R1+cek` + 14 `R3+BM` + 1 `NOISE`) — hasil audit logika
+    19→> Indikasi lama. Validasi v9: nilai vs cache **15.765 persis + 45 known-fix
+    20→> hari-1, 0 mismatch**; COM **3.153 + 9, 0 anomali**; struktur blok 11-baris
+    21→> 100% utuh; struktur workbook **66/66 LULUS**. `F_HasilSO`/`Metric` **tidak
+    22→> disentuh** (identik v8). Sudah termigrasi v1–v8? Ikuti "UPGRADE" Sub-A
+    23→> (paste ulang `F_Deviasi`, ± 3 menit).
+    24→>
+    25→> **📦 (UPDATE v8 — RE-BASE KE "Sampel Baru.xlsx", PERIODE SEPTEMBER 2026):**
+    26→> file xlsx hasil migrasi di repo ini kini berbasis **`Sampel Baru.xlsx`**
+    27→> (produksi Anda, data September 2026) → deliverable **`Sampel Baru (Hasil
+    28→> Migrasi).xlsx`**. Logika `F_Deviasi`/`F_HasilSO`/`Metric` **tidak berubah
+    29→> sedikit pun dari v7** (blok M verbatim); yang berubah adalah **basis M-nya**:
+    30→> file produksi baru Anda membawa (1) **refactor performa P0-3** —
+    31→> `Table.ReplaceValue` native menggantikan `Table.TransformColumns` lambda di
+    32→> `fnProcessLinkLookup`/`fnProcessSOHarian`, dan (2) query otomatis Excel
+    33→> **`Errors in Raw Rekap Mentah [FINAL]`** → total kini **45 query** (masuk
+    34→> folder 5. OUTPUT). Semua angka divalidasi ulang ke pivot cache file baru:
+    35→> F_Deviasi **15.765 persis + 45 known-fix hari-1, 0 mismatch**; COM **3.153
+    36→> persis + 9 known-fix, 0 anomali**; F_HasilSO **37.169 sel 100% persis**;
+    37→> struktur workbook **66/66 LULUS**.
+    38→>
+    39→> ⚠️ **CATATAN PENTING TENTANG FILE SAMPEL BARU ANDA (audit forensik):**
+    40→> ada **3 lapis waktu** di `Sampel Baru.xlsx` — (L1) sheet REKAP MENTAH
+    41→> terakhir di-refresh PALING LAMA: **40 sel SO basi** (KABEL TIES 18 hari +
+    42→> CHEESECAKE/UDANG d30 + 21 item d31); (L2) pivot cache di-refresh 01-Nov
+    43→> 00:36 & 06:45 — masih ketinggalan **4 sel** karena Anda masih mengedit
+    44→> INPUT SO HARIAN SETELAH refresh terakhir (BAKSO HALUS pcs d5/7/8 =
+    45→> 64/154/44; CABE RAWIT "Cabe Giling" d30 = 1,44); (L3) INPUT SO HARIAN =
+    46→> data terbaru. **Solusi: cukup Data → Refresh All di Excel** — semua lapis
+    47→> akan sinkron ke input terbaru. Validasi v8 memakai cache (L2) sebagai
+    48→> ground truth karena itu output query produksi ter-refresh.
+    49→>
+    50→> **📦 (UPDATE v7 — CEK DEVIASI HARIAN: + `6.PEMAKAIAN (COM)` + AUDIT PERFORMA):**
+    51→> file xlsx di repo ini SUDAH DIREVISI LANGSUNG. Pembaruan v7:
+    52→> `F_Deviasi` kini memuat baris hitung **`6.PEMAKAIAN (COM)`** sebagai
+    53→> **nilai `JENIS`** di pivot **CEK DEVIASI HARIAN & AKUMULASI** — rumus
+    54→> produksi: *pemakaian = (SO kemarin | STOK AWAL utk hari-1) + Barang
+    55→> Masuk − Barang Keluar − SO hari ini*, dirantai per item urut hari
+    56→> (pola rantai `SO_KEMARIN`). **Skema tabel tetap 18 kolom** (COM =
+    57→> baris baru lewat unpivot, BUKAN kolom baru) → double-click tetap
+    58→> menampilkan 18 kolom persis sampel; total baris 15.810 → 18.972
+    59→> (+3.162 = 102 item × 31 hari). Bonus deep-audit performa: 5 metrik +
+    60→> COM kini **single-pass di `Table.Group`** (menggantikan 5
+    61→> `Table.AddColumn` full-scan) + sort rantai tanpa cast per baris —
+    62→> lihat seksi **"AUDIT PERFORMA v7"** di bawah. Validasi v7: 15.810
+    63→> baris metrik lama **tetap 15.765 persis + 45 known-fix**; identitas
+    64→> **COM = BOM − 1.DEVIASI** dicek langsung ke angka asli cache1:
+    65→> **3.153 persis + 9 known-fix hari-1, 0 anomali**; struktur workbook
+    66→> **65/65 LULUS** (`so-surgery/updates/validate_fdeviasi.py`). Tabel
+    67→> `Metric` (opsional) ikut jadi 6 nilai. Sudah termigrasi v1–v6?
+    68→> Ikuti "UPGRADE" Sub-A (paste ulang `F_Deviasi` + `Metric`, ± 3 menit).
+    69→>
+    70→> **📦 (UPDATE v6 — PIVOT HASIL SO: + PERHITUNGAN COM):**
+    71→> file xlsx di repo ini SUDAH DIREVISI LANGSUNG.
+    72→> Pembaruan v6: `F_HasilSO` kini juga MEMBUAT baris hitung
+    73→> **`6.PEMAKAIAN (COM)`** — replika rumus query produksi:
+    74→> *pemakaian = (SO kemarin | STOK AWAL untuk hari-1) + Barang Masuk −
+    75→> Barang Keluar − SO hari ini*, dirantai per item urut hari (pola sama
+    76→> dengan rantai SO_KEMARIN `F_Deviasi` — hari-1 memakai STOK AWAL, bug
+    77→> null-hari lama tidak ikut). Pilih `6.PEMAKAIAN (COM)` di filter
+    78→> `F_HasilSO[JENIS]` pivot untuk menampilkannya. **8 JENIS mentah tidak
+    79→> berubah** (37.169 sel nilai tetap 100% persis vs cache lama).
+    80→> Validasi v6: 3.131 baris COM (101 item berkode × 31 hari); identitas
+    81→> aljabar **COM = BOM − 1.DEVIASI** dicek LANGSUNG ke angka asli cache
+    82→> CEK DEVIASI lama: **3.091 cocok persis + 9 known-fix hari-1** (koreksi
+    83→> bug lama yang sama seperti `F_Deviasi`), 0 anomali
+    84→> (`so-surgery/updates/validate_fhasilso.py` CEK A–E). Struktur workbook
+    85→> **65/65 LULUS**. File Anda sudah termigrasi? Ikuti "UPGRADE" Sub-B
+    86→> (paste ulang `F_HasilSO`, ± 3 menit).
+    87→>
+    88→> **📦 (UPDATE v5 — PIVOT HASIL SO: PARITAS FILTER "JENIS"):**
+    89→> file xlsx di repo ini SUDAH DIREVISI LANGSUNG.
+    90→> Pembaruan v5: `F_HasilSO` kini memuat **SEMUA 8 JENIS** (SO, STOCK AWAL,
+    91→> BARANG MASUK, BARANG KELUAR, BOM, WASTE, SUSUT, TRIAL) **plus kolom
+    92→> `JENIS`**. Ground truth file sampel: tabel query lama memuat semua 8 jenis
+    93→> dan memfilternya **di pivot** — dropdown "JENIS" (default **SO**) di
+    94→> pojok kiri sheet PIVOT HASIL SO (2), bisa diganti interaktif. Migrasi
+    95→> v1–v4 mengeraskan slice `JENIS="SO"` di query → dropdown itu hilang;
+    96→> v5 mengembalikan paritas penuh: seret `F_HasilSO[JENIS]` ke **FILTERS**
+    97→> pivot dan pilih "SO" (Langkah 5).
+    98→> Validasi v5 vs cache pivot lama: **37.169 sel nilai (1.199 baris × 31 hari)
+    99→> 100% persis**, subset SO tidak berubah 1 byte pun nilainya, 8 JENIS lengkap,
+   100→> 43 query lain byte-identical (`so-surgery/updates/validate_fhasilso.py`).
+   101→> File Anda sudah termigrasi v1–v4? Ikuti bagian "UPGRADE" sub-B (± 3 menit).
+   102→>
+   103→> **PEMBARUAN v4 — PANEL QUERY DIRAPIKAN: 11 GRUP ACAK → 6 GRUP BERNOMOR:**
+   104→> seluruh **44 query dipindah ke 6 folder bernomor** di panel
+   105→> Queries & Connections (lihat seksi "STRUKTUR PANEL QUERY (v4)" di bawah),
+   106→> folder kosong `INPUT` dan 4 folder sisa (TRIAL/WASTE/SUSUT/DATABASE MENU) dihapus,
+   107→> dan 3 query yang tadinya *menggantung tanpa folder* (`RFC_Database_Susut`,
+   108→> `RFC_Database_Trial`, `RFC_Database_Waste_BnP`) kini masuk folder `2. TEMPLATE INPUT`.
+   109→> **Audit dependency: 44/44 query masih dipakai** — 3 query yang memang tidak
+   110→> dibutuhkan sudah dihapus pada v1 (lihat tabel RINGKASAN), sisanya wajib ada
+   111→> (13 pengisi template sheet input, 10 fungsi, 24 pipeline + output). M (Section1.m)
+   112→> **tidak berubah satu byte** dari v3.
+   113→>
+   114→> **Pembaruan v2: `F_Deviasi` kini ber-18 kolom**
+   115→> (replika persis output query lama `RFC_Rekap Mentah [CEK DEVIASI] Raw`), sehingga
+   116→> **double-click / Show Details di pivot CEK DEVIASI HARIAN menampilkan 18 kolom
+   117→> yang sama persis dengan file sampel** — KATEGORI, NAMA BARANG, JENIS, SATUAN,
+   118→> Attribute, SO_KEMARIN, WASTE, TRIAL, SUSUT, STOCK AWAL, BARANG MASUK,
+   119→> BARANG KELUAR, BOM, Stock Seharusnya (SO_Kemarin + Barang Masuk - Barang
+   120→> Keluar - BOM), SO, Value, Keterangan, Indikasi (urutan identik dengan pivot
+   121→> cache lama — terverifikasi otomatis).
+   122→> **Langkah 1 & Langkah 3 SUDAH diterapkan ke file** (3 query lama dihapus dari
+   123→> DataMashup + 15 part pivot lama dibersihkan + 3 sheet pivot dikosongkan +
+   124→> 3 query baru `F_Deviasi` / `F_HasilSO` / `Metric` tertanam).
+   125→> **Yang tinggal Anda lakukan: Langkah 2 (Load To → Data Model), Langkah 4
+   126→> (1 measure saja!), Langkah 5 (bangun 3 pivot), Langkah 6 (refresh & validasi)**
+   127→> — total ± 15 menit klik-klik UI. (Model Data / measure DAX tidak bisa disuntik
+   128→> dari luar Excel — format `model.item` bersifat proprietary.)
+   129→> Verifikasi struktur file pasca-revisi: **65/65 pemeriksaan otomatis LULUS**
+   130→> (ZIP/CRC, rels graph, content-types, metadata PQ, konsistensi koneksi↔query,
+   131→> Section1.m byte-exact, blob QueryGroups 6 grup, 44/44 query ber-grup).
+   132→>
+   133→> **Status validasi angka: LULUS 100%** — 15.765/15.810 baris CEK DEVIASI,
+   134→> **+ 3.162 baris COM baru di CEK DEVIASI (v7: 3.153 persis + 9 known-fix)**,
+   135→> 15.252/15.810 AKUMULASI, 1.199/1.199 PIVOT HASIL SO (v5: 37.169 sel nilai
+   136→> persis, semua 8 JENIS), dan seluruh teks
+   137→> Keterangan/Indikasi cocok persis dengan cache pivot lama. Sisa selisih =
+   138→> **45 + 558 + 14 sel *known-fix*** = koreksi bug lama hari-1 (detail di
+   139→> `LAPORAN-VALIDASI.md`, bukan masalah baru).
+   140→>
+   141→> **Riwayat pembaruan:** v1 migrasi awal (hapus 3 query output, tanam 3 tabel Data
+   142→> Model) · v2 `F_Deviasi` 18 kolom (paritas double-click) · v3 `Table.Buffer`
+   143→> single-pass (kecepatan, angka identik) · v4 panel query 6 folder bernomor ·
+   144→> v5 `F_HasilSO` semua 8 JENIS + kolom JENIS (paritas dropdown "JENIS") ·
+   145→> **v6 `F_HasilSO` + baris hitung `6.PEMAKAIAN (COM)` (rumus produksi,
+   146→> tervalidasi vs cache lama)** · **v7 `F_Deviasi` + `6.PEMAKAIAN (COM)`
+   147→> di JENIS CEK DEVIASI (single-pass metrik + audit performa)** · **v8 re-base
+   148→> ke `Sampel Baru.xlsx` (basis M produksi user, 45 query, Sep-2026)** ·
+   149→> **v9 `F_Deviasi` emisi long vertikal (kartu drill 11 baris) + Indikasi kode
+   150→> ringkas (975 label baru, angka pivot 100% paritas)**.
+   151→> Sudah termigrasi pakai panduan v1–v4? Tidak perlu download ulang — cukup ikuti
+   152→> bagian "UPGRADE FILE YANG SUDAH TERMIGRASI (± 10 MENIT)".
+   153→
+   154→---
+   155→
+   156→## RINGKASAN PERUBAHAN QUERY (45 total — basis "Sampel Baru.xlsx")
+   157→
+   158→| # | Query | Aksi |
+   159→|---|-------|------|
+   160→| 1 | `RFC_Rekap Mentah [CEK DEVIASI] Raw` | ❌ HAPUS (diganti `F_Deviasi` 18 kolom) |
+   161→| 2 | `RFC_Rekap Mentah [CEK DEVIASI] Akumulasi` | ❌ HAPUS (running total = 1 measure DAX) |
+   162→| 3 | `Raw Rekap Mentah [FINAL] PIVOT HASIL SO` | ❌ HAPUS (diganti `F_HasilSO`) |
+   163→| 4 | `F_Deviasi` | ➕ BARU — fakta long vertikal **10 kolom (v9: kartu drill 11 baris + Indikasi kode)** — CEK DEVIASI & AKUMULASI; 6 metrik di JENIS termasuk `6.PEMAKAIAN (COM)` (v7) |
+   164→| 5 | `F_HasilSO` | ➕ BARU — fakta PIVOT HASIL SO: **semua 8 JENIS + kolom `JENIS` + baris hitung `6.PEMAKAIAN (COM)` (v6)**; filter jenis ada **di pivot** (FILTERS, default SO) — persis sampel (v5) |
+   165→| 6 | `Metric` | ➕ BARU — dimensi **5→6 metrik** (kini **opsional** — `F_Deviasi[JENIS]` sudah memuat label metrik) |
+   166→| 7 | `Raw Rekap Mentah` | ⚪ TETAP connection-only (tidak ke model) |
+   167→| 8 | `RFC_Kode Barang` | ⚪ TETAP connection-only (dipakai `F_HasilSO`) |
+   168→| 9 | `Raw Rekap Mentah [FINAL]` | ⚪ TETAP load ke sheet REKAP MENTAH |
+   169→| 10 | `Errors in Raw Rekap Mentah [FINAL]` | ⚪ TETAP (v8 — query otomatis Excel di file produksi baru Anda; masuk folder 5. OUTPUT) |
+   170→| 11 | Semua `SRC/STG/IPT/RFC_*/fn_*` lain | ⚪ TIDAK DISENTUH — kini membawa refactor P0-3 Anda (`Table.ReplaceValue`) + komentar baru (v8 re-base) |
+   171→
+   172→**Tidak perlu relasi apa pun di Power Pivot.** Model = 2–3 tabel berdiri sendiri.
+   173→
+   174→---
+   175→
+   176→## STRUKTUR PANEL QUERY (v4 — 6 FOLDER BERNOMOR)
+   177→
+   178→Panel **Data → Queries & Connections** kini tertata mengikuti alur data — buka file,
+   179→dan panel kanan menampilkan:
+   180→
+   181→| Folder | Isi | Fungsi |
+   182→|---|---|---|
+   183→| **📁 1. MASTER & CONFIG** (2) | `SRC_AllSources`, `CFG_InputHarian` | Hub seluruh data master (Database Konversi, BOM, menu, mapping) + konfigurasi kolom input harian |
+   184→| **📁 2. TEMPLATE INPUT** (13) | 5× `RFC_Database Menu …`, 4× `RFC_Nama Item …`, `RFC_Kode Barang`, `RFC_Database_Susut/Trial/Waste_BnP` | Menulis ulang daftar item/menu di sheet input saat refresh (jangan dihapus — tanpa ini sheet input tidak ter-update) |
+   185→| **📁 3. STAGING (UNPIVOT)** (7) | 7× `STG_*_Unpivot` | Ubentuk kolom hari 1..31 menjadi baris (NAMA BARANG, Attribute, Qty) |
+   186→| **📁 4. TRANSFORM (IPT)** (7) | 7× `IPT_*` | Konversi satuan → gr, join LINK/konversi, group + label JENIS |
+   187→| **📁 5. OUTPUT** (6) | `Raw Rekap Mentah`, `Raw Rekap Mentah [FINAL]`, `Errors in Raw Rekap Mentah [FINAL]` *(v8)*, `F_Deviasi`, `F_HasilSO`, `Metric` | Sheet REKAP MENTAH + 3 tabel Data Model untuk pivot baru |
+   188→| **📁 6. FUNCTION** (10) | 10× `fn*` | Fungsi bantu yang dipanggil query lain (tidak perlu dibuka) |
+   189→
+   190→Pemetaan folder lama → baru: `CONFIG`→**1**; `DATABASE SO` + `DATABASE MENU` + 3 query root→**2**; `STG`→**3**;
+   191→`SO` + `SUSUT` + `TRIAL` + `WASTE`→**4**; `REKAP MENTAH`→**5**; `Function`→**6**;
+   192→folder kosong `INPUT` dihapus.
+   193→
+   194→> **Kenapa tidak ada query yang dihapus lagi di v4?** Audit dependency membuktikan
+   195→> ke-45 query yang tersisa semuanya dipakai: 13 `RFC_*` mengisi template sheet input
+   196→> (FillEnabled), 10 `fn*` dipanggil query lain, 7 `STG_*` + 7 `IPT_*` + `Raw Rekap
+   197→> Mentah` + `RFC_Kode Barang` + `SRC_AllSources` + `CFG_InputHarian` direferensikan
+   198→> query lain di rantai M, dan 5 output punya tujuan load. **Menghapus salah satunya
+   199→> = rantai refresh putus / sheet input berhenti ter-update.** Tiga query yang memang
+   200→> sudah tidak dibutuhkan (`[CEK DEVIASI] Raw`, `[CEK DEVIASI] Akumulasi`,
+   201→> `[FINAL] PIVOT HASIL SO`) telah dihapus sejak v1 — itulah satu-satunya query yang
+   202→> aman dibuang. Bukti audit per query ada di `LAPORAN-VALIDASI.md` Lampiran 4.
+   203→
+   204→---
+   205→
+   206→## PERSIAPAN (± 5 menit)
+   207→
+   208→1. **BACKUP dulu** — copy file xlsx ke `Laporan SO - backup pre-migrasi.xlsx`. WAJIB.
+   209→2. Aktifkan Power Pivot: **File → Options → Add-ins → COM Add-ins → Go →**
+   210→   centang **Microsoft Power Pivot for Excel** → OK.
+   211→3. Buka panel query: **Data → Queries & Connections** (panel kanan).
+   212→
+   213→---
+   214→
+   215→## LANGKAH 1 — Buat 3 query baru (± 5 menit)
+   216→
+   217→Untuk setiap query: **Data → Get Data → From Other Sources → Blank Query →**
+   218→**Advanced Editor → paste kode (tanpa baris `shared ...` dan `;` penutup blok) →**
+   219→**OK → rename query di panel Queries & Connections.**
+   220→
+   221→Kode lengkap ada di **`Section1_Revisi.m`** (blok `F_Deviasi`, `F_HasilSO`, `Metric`).
+   222→Cara cepat: buka file itu, cari `shared F_Deviasi = let`, copy dari `let` sampai `in Typed ;`.
+   223→
+   224→> **Catatan:** kode `F_Deviasi` cukup panjang (± 280 baris): pivot JENIS →
+   225→> rantai SO_KEMARIN → 6 metrik + Keterangan/Indikasi single-pass → **emisi
+   226→> 66 baris per item-hari** (1 hasil + 10 konteks). Paste utuh saja — tidak
+   227→> ada yang perlu diedit.
+   228→
+   229→`F_HasilSO` dan `Metric` — ambil dari `Section1_Revisi.m` (blok pendek).
+   230→
+   231→## LANGKAH 2 — Atur tujuan load (± 2 menit)
+   232→
+   233→Klik kanan query di panel → **Load To…** → pilih **Only Create Connection** →
+   234→**CENTANG "Add this data to the Data Model"** → OK. Terapkan pada:
+   235→
+   236→| Query | Setting |
+   237→|-------|---------|
+   238→| `F_Deviasi` | Connection only + ✅ Data Model |
+   239→| `F_HasilSO` | Connection only + ✅ Data Model |
+   240→| `Metric` | Connection only + ✅ Data Model *(opsional — boleh dilewati)* |
+   241→
+   242→**JANGAN ubah** load query lain (RFC template, IPT, STG, [FINAL], dst.)
+   243→
+   244→## LANGKAH 3 — Hapus 3 query lama (± 1 menit)
+   245→
+   246→Klik kanan → **Delete** pada:
+   247→1. `RFC_Rekap Mentah [CEK DEVIASI] Raw`
+   248→2. `RFC_Rekap Mentah [CEK DEVIASI] Akumulasi`
+   249→3. `Raw Rekap Mentah [FINAL] PIVOT HASIL SO`
+   250→
+   251→> 3 pivot lama (CEK DEVIASI HARIAN, AKUMULASI, PIVOT HASIL SO (2)) akan error/kosong —
+   252→> **normal**, kita bangun ulang di Langkah 5. Jangan refresh dulu.
+   253→
+   254→## LANGKAH 4 — Buat 1 measure DAX (± 2 menit)
+   255→
+   256→Hanya **SATU** measure yang diperlukan (untuk pivot AKUMULASI).
+   257→Buka **`DAX-Measures.dax`** → **Power Pivot tab → Measures → New Measure** →
+   258→Table name: `F_Deviasi` → paste rumus → Measure name: `Akumulasi` →
+   259→Format: **Number, 0 desimal, ribuan**.
+   260→
+   261→```dax
+   262→VAR d =
+   263→    MAX ( F_Deviasi[Attribute] )
+   264→RETURN
+   265→    CALCULATE (
+   266→        SUM ( F_Deviasi[Value] ),
+   267→        FILTER ( ALL ( F_Deviasi[Attribute] ), F_Deviasi[Attribute] <= d )
+   268→    )
+   269→```
+   270→
+   271→> Pivot **CEK DEVIASI HARIAN tidak butuh measure sama sekali** — semua nilai
+   272→> (6 metrik: 5 lama + `6.PEMAKAIAN (COM)` v7) sudah jadi kolom `Value` per
+   273→> baris metrik, sama seperti pivot sampel. Measure generasi-1 lama (20
+   274→> measure) tidak diperlukan lagi — lihat catatan di
+   275→> `DAX-Measures.dax` bagian 3.
+   276→
+   277→## LANGKAH 5 — Bangun 3 pivot baru dari Data Model (± 5 menit)
+   278→
+   279→Untuk tiap sheet: buka sheet lama, hapus isi area pivot lama, lalu
+   280→**Insert → PivotTable → From Data Model**.
+   281→
+   282→**CEK DEVIASI HARIAN** (baru — layout persis pivot sampel):
+   283→- ROWS:    `F_Deviasi[KATEGORI]` → `F_Deviasi[NAMA BARANG]` → `F_Deviasi[JENIS]` → `F_Deviasi[SATUAN]`
+   284→- COLUMNS: `F_Deviasi[Attribute]`  (angka 1..31, terurut numerik otomatis)
+   285→- VALUES:  `F_Deviasi[Value]` (Sum of Value)
+   286→- Baris `JENIS` kini **6 metrik** (v7): `1.DEVIASI`, `2.WASTE`, `3.SUSUT`,
+   287→  `4.TRIAL`, `5.LOSS/SURPLUS`, **`6.PEMAKAIAN (COM)`** — pemakaian harian
+   288→  = SO kemarin + BM − BK − SO (hari-1 pakai STOK AWAL). COM muncul
+   289→  otomatis di bawah tiap item. Tidak mau melihatnya? Filter/slicer `JENIS`
+   290→  tinggal dipersempit.
+   291→- ✅ **DOUBLE-CLICK sel nilai apa pun** → sheet detail muncul sebagai **KARTU 11
+   292→  BARIS KE BAWAH (v9)**: 1 baris hasil (Value + Keterangan + Indikasi) + 10 baris
+   293→  rincian konteks (SO_KEMARIN, BARANG MASUK, BARANG KELUAR, BOM, STOK SEHARUSNYA,
+   294→  SO, STOCK AWAL, WASTE, SUSUT, TRIAL) — semua untuk item × hari × JENIS sel
+   295→  tersebut. Sebelumnya (v8): 1 baris × 18 kolom ke samping. Baris konteks
+   296→  bernilai `Value=null` → **tidak menambah Sum of Value** (angka pivot tak berubah).
+   297→
+   298→**AKUMULASI** (baru):
+   299→- ROWS / COLUMNS: sama dengan di atas
+   300→- VALUES:  `[Akumulasi]` (measure Langkah 4)
+   301→
+   302→**PIVOT HASIL SO (2)** (baru — layout persis pivot sampel):
+   303→- FILTERS: `F_HasilSO[JENIS]` = **SO** — persis dropdown "JENIS" di file
+   304→  sampel (sel A1/B1 sheet lama). Boleh diganti ke jenis lain (STOCK AWAL,
+   305→  BARANG MASUK, dst.) — angka mengikuti, 100% storage engine (cepat).
+   306→  Termasuk **`6.PEMAKAIAN (COM)`** (v6): pemakaian harian = SO kemarin +
+   307→  Barang Masuk − Barang Keluar − SO hari ini (hari-1 memakai STOK AWAL) —
+   308→  sudah dihitung di query, tinggal pilih di filter/slicer.
+   309→  Alternatif tampilan: taruh `JENIS` di **Slicer**.
+   310→- ROWS:    `F_HasilSO[KODE BARANG]` → `F_HasilSO[NAMA BARANG]` → `F_HasilSO[SATUAN]`
+   311→- COLUMNS: `F_HasilSO[Attribute]`
+   312→- VALUES:  `F_HasilSO[Value]` (Sum) — tidak perlu measure
+   313→- ⚠️ **WAJIB pasang filter JENIS**: tanpa itu, Sum of Value menjumlahkan
+   314→  SEMUA jenis sekaligus (SO + MASUK + KELUAR + …) — tidak bermakna.
+   315→
+   316→## LANGKAH 6 — Refresh & validasi angka (± 5 menit)
+   317→
+   318→1. **Data → Refresh All** (2×; refresh pertama membangun model).
+   319→2. Bandingkan angka pivot baru vs laporan validasi (`LAPORAN-VALIDASI.md`), contoh kunci:
+   320→   - `SENDOK TEH SUNDA` 1.DEVIASI hari 3 = **817**
+   321→   - `LPG 12KG` SO hari 1–3 = sesuai REKAP MENTAH
+   322→   - PIVOT HASIL SO `GORENG MEKAR` hari 1 = 272, dst.
+   323→   - Ganti filter `JENIS` ke **`6.PEMAKAIAN (COM)`** → cek silang cepat:
+   324→     `RICE WRAP` hari 1 = **1.500** (stok awal 1.500, SO/BM/BK = 0);
+   325→     `SENDOK TEH SUNDAE (V.030)` hari 1 = **872** (15.540 stok awal + BM −
+   326→     BK − SO, identik BOM − 1.DEVIASI = 904 − 32).
+   327→   - **CEK DEVIASI HARIAN (v7)**: buka baris item mana pun → di bawah
+   328→     `5.LOSS/SURPLUS` kini ada baris **`6.PEMAKAIAN (COM)`**. Cek silang
+   329→     contoh: `RICE WRAP` hari 1 = **1.500**; `SENDOK TEH SUNDAE (V.030)`
+   330→     hari 1 = **872** — **sama persis dengan COM di PIVOT HASIL SO**
+   331→     (domain item yang tumpang tindih; dua tabel, satu angka).
+   332→3. **Tes double-click**: klik sel mana pun di CEK DEVIASI HARIAN (mis. satu item ×
+   333→   hari 5) → sheet detail menampilkan **11 baris (v9)**: 1 hasil + 10 rincian
+   334→   konteks. Sel daun (item × hari × JENIS) = 11 baris; subtotal item (1 JENIS,
+   335→   31 hari) = 341 baris; seluruh item (6 JENIS) = 2.046 baris.
+   336→   ⚠️ Excel membatasi jumlah baris drillthrough (grand total bisa terpotong) —
+   337→   untuk detail penuh, double-click sel yang lebih spesifik (item × hari).
+   338→4. ⚠️ **Angka hari-1 untuk 9 item akan BERBEDA dari pivot lama — itu koreksi bug, bukan
+   339→   error** (daftar item & angka before/after di `LAPORAN-VALIDASI.md` bagian BUG LAMA).
+   340→   Contoh: `ADONAN GORENG MEKAR` hari-1 deviasi: lama `+174.981` (salah, stok awal
+   341→   diabaikan) → baru `−11.512` (benar, 136.063 − (186.493 + 0 − 0 − 38.918)).
+   342→5. Jika semua cocok: hapus sisa pivot lama + sheet `Detail1`, save.
+   343→
+   344→---
+   345→
+   346→## UPGRADE FILE YANG SUDAH TERMIGRASI (± 10 MENIT)
+   347→
+   348→Pakai bagian ini bila file kerja Anda termigrasi dengan panduan versi lama.
+   349→**Tidak perlu download ulang file repo** — cukup ganti isi query lewat
+   350→Advanced Editor:
+   351→
+   352→- **Sub-A `F_Deviasi` (v9)** — WAJIB: emisi long vertikal (kartu drill 11
+   353→  baris) + Indikasi kode baru. Menggantikan semua versi v1–v8 sekaligus.
+   354→- **Sub-B `F_HasilSO`** — WAJIB bila masih versi v1–v4 (tabel SO-only): ini
+   355→  pembaruan **v5** (semua 8 JENIS + kolom `JENIS`) sekaligus **v6** (baris
+   356→  hitung `6.PEMAKAIAN (COM)`). Bila file Anda sudah v5+ — tidak perlu.
+   357→
+   358→### Sub-A — Ganti `F_Deviasi` (WAJIB utk v9: emisi long vertikal + Indikasi baru)
+   359→
+   360→> v9 mengganti skema `F_Deviasi`: **18 kolom → 10 kolom long vertikal**
+   361→> (kolom `METRIK` & `RINCIAN` masuk; 8 kolom lebar SO_KEMARIN/WASTE/…/SO
+   362→> menjadi **baris konteks**) + **Indikasi kode ringkas** (legenda di seksi
+   363→> "LEGENDA INDIKASI v9"). Angka pivot tidak berubah — baris konteks
+   364→> `Value=null` diabaikan SUM. `Metric` & `F_HasilSO` tidak disentuh.
+   365→> Salinan siap-tempel: `so-surgery/updates/new_fdeviasi_v9.m`.
+   366→
+   367→1. **Data → Queries & Connections** → klik kanan **`F_Deviasi`** → **Edit…**
+   368→   (Power Query Editor terbuka).
+   369→2. **Home → Advanced Editor** → select semua kode → **paste kode `F_Deviasi`
+   370→   v9** (mulai dari `let` sampai `in\n    Typed` — tanpa baris
+   371→   `shared F_Deviasi =` dan `;` penutup) → **OK**.
+   372→   → Preview berubah: **10 kolom** (… Attribute, METRIK, Value, RINCIAN,
+   373→   Keterangan, Indikasi), jumlah baris **18.972 → 208.692** (11× — normal:
+   374→   tiap item-hari-JENIS kini 11 baris).
+   375→   → **Home → Close & Load** (tujuan load "connection + Data Model" tidak berubah).
+   376→3. **Data → Refresh All** (2×).
+   377→4. **Pivot CEK DEVIASI HARIAN & AKUMULASI**: field ROWS/COLUMNS/VALUES tetap
+   378→   valid (`KATEGORI`/`NAMA BARANG`/`JENIS`/`SATUAN`/`Attribute`/`Value`
+   379→   semuanya masih ada) → **angka otomatis sama persis**. Double-click kini
+   380→   menampilkan kartu 11 baris. *(Bila di field list ada sisa filter/slicer
+   381→   yang menunjuk kolom lama yang sudah tidak ada — mis. `SO_KEMARIN` —
+   382→   hapus field itu dari pivot; angka tidak terpengaruh.)*
+   383→5. Bila file Anda masih v1–v6 (belum punya COM): tidak perlu langkah
+   384→   terpisah — v9 sudah memuat 6 metrik termasuk `6.PEMAKAIAN (COM)`.
+   385→
+   386→### Sub-B — Ganti `F_HasilSO` (v6 — paritas filter "JENIS" + baris hitung COM)
+   387→
+   388→4. **Data → Queries & Connections** → klik kanan **`F_HasilSO`** → **Edit…** →
+   389→   **Advanced Editor** → select semua → paste kode `F_HasilSO` terbaru dari
+   390→   `Section1_Revisi.m` (mulai `let` sampai `in\n    Combined`) → **OK**.
+   391→   → Preview: kini ada kolom **JENIS**, baris BUKAN-SO ikut ter-load
+   392→   (8 jenis: SO, STOCK AWAL, BARANG MASUK, BARANG KELUAR, BOM, WASTE,
+   393→   SUSUT, TRIAL), **plus baris `JENIS = "6.PEMAKAIAN (COM)"`** hasil
+   394→   hitung COM (3.131 baris di data sampel). → **Close & Load** (tujuan
+   395→   load tidak berubah).
+   396→5. **Data → Refresh All** (2×).
+   397→
+   398→### Sub-C — Rapikan pivot (setelah refresh Sub-A/B)
+   399→
+   400→6. **Pivot CEK DEVIASI HARIAN** — rapikan field list:
+   401→   - ROWS: hapus `Metric[Metric]`, ganti dengan `F_Deviasi[JENIS]`
+   402→     (urutan: KATEGORI → NAMA BARANG → JENIS → SATUAN).
+   403→   - VALUES: hapus `[Nilai Metric]`, ganti `F_Deviasi[Value]` (Sum of Value).
+   404→7. **Pivot AKUMULASI** — VALUES: hapus `[Akumulasi Metric]`, ganti measure
+   405→   `[Akumulasi]` (buat dulu bila belum ada — rumus di Langkah 4); ROWS idem langkah 6.
+   406→8. **Pivot PIVOT HASIL SO — WAJIB DISSENTUH setelah Sub-B:** seret
+   407→   `F_HasilSO[JENIS]` ke area **FILTERS** (atau Filters di panel PivotTable
+   408→   Fields) dan pilih **"SO"**. Ini persis dropdown "JENIS" di file sampel.
+   409→   ⚠️ Tanpa filter ini, Sum of Value menjumlahkan SEMUA jenis sekaligus —
+   410→   angkanya jadi salah. (Alternatif: taruh `JENIS` di Slicer agar bisa
+   411→   ganti jenis sekali klik — sama seperti kelakuan file sampel.)
+   412→9. *(Opsional)* Bersihkan measure generasi-1 yang tak terpakai:
+   413→   **Power Pivot → Measures → Manage** → hapus measure dari daftar bagian 3
+   414→   `DAX-Measures.dax`. Tidak wajib — hanya supaya field list rapi.
+   415→10. Tes double-click di CEK DEVIASI HARIAN → 18 kolom persis sampel; cek
+   416→    PIVOT HASIL SO (filter SO) vs `LAPORAN-VALIDASI.md`. Selesai.
+   417→
+   418→> Kenapa langkah 6–7 perlu? Measure v1 membaca `JENIS` sebagai label sumber
+   419→> (SO / STOCK AWAL / …). Di skema v2, `JENIS` berisi label **metrik**
+   420→> (1.DEVIASI … 5.LOSS/SURPLUS) — sama seperti kolom `JENIS` di file sampel.
+   421→> Nilai metrik sudah tersimpan di kolom `Value`, jadi cukup "Sum of Value".
+   422→>
+   423→> Kenapa Sub-B perlu? Di file sampel, filter "JENIS" pivot PIVOT HASIL SO
+   424→> itu ada **di pivot-nya** (dropdown interaktif, default SO) — tabel
+   425→> sumbernya memuat semua 8 jenis. Versi v1–v4 F_HasilSO mengeraskan slice
+   426→> di query sehingga dropdown hilang. Sub-B mengembalikan perilaku sampel.
+   427→
+   428→---
+   429→
+   430→## PERILAKU BERBEDA (by design, supaya tidak kaget)
+   431→
+   432→| # | Hal | Lama | Baru |
+   433→|---|-----|------|------|
+   434→| 1 | SO_KEMARIN hari-1 (9 item) | 0 (bug baris-null) | **Stok awal** (benar) — lihat laporan |
+   435→| 2 | Sel kosong pivot | 0 | blank → set: pivot **Options → Layout & Format → "For empty cells show: 0"** |
+   436→| 3 | Grand total baris AKUMULASI | penjumlahan kolom (tak bermakna) | akumulasi s/d hari 31 (benar); matikan grand total baris jika mau identik visual |
+   437→| 4 | Kolom teks Keterangan/Indikasi | kolom tabel (muncul saat double-click) | Keterangan: **SAMA** (kalimat). Indikasi: **KODE ringkas v9** (legenda di bawah) — tetap muncul saat double-click |
+   438→| 5 | Dropdown "JENIS" di PIVOT HASIL SO | report field di pivot (default SO, bisa ganti jenis interaktif) | **SAMA (v5)** — `F_HasilSO[JENIS]` di FILTERS/Slicer; tabel memuat semua 8 JENIS (v1–v4: tabel SO-only, dropdown hilang) |
+   439→| 6 | Double-click CEK DEVIASI HARIAN | 18 kolom | **KARTU 11 BARIS ke bawah (v9)** — 1 hasil + 10 rincian konteks per item-hari-JENIS (v2–v8: 18 kolom ke samping) |
+   440→| 7 | Double-click AKUMULASI | 18 kolom + kolom `AKUMULASI` | kartu 11 baris (v9) — `Value`/`RINCIAN` = nilai harian; angka running total tetap benar di sel pivot via measure |
+   441→| 8 | Baris detail | termasuk 70 baris `(blank)` bug | tanpa baris null (bersih) |
+   442→| 9 | Metrik COM di PIVOT HASIL SO | tidak ada di file sampel (hanya di file produksi user) | **BARU (v6)**: nilai JENIS `6.PEMAKAIAN (COM)` — pilih di FILTERS/Slicer `F_HasilSO[JENIS]`; COM = SO kemarin + BM − BK − SO (hari-1 = STOK AWAL); identitas cek: COM = BOM − 1.DEVIASI |
+   443→| 10 | Metrik COM di CEK DEVIASI & AKUMULASI | tidak ada di file sampel (hanya di file produksi user) | **BARU (v7)**: baris `JENIS = "6.PEMAKAIAN (COM)"` di `F_Deviasi` — muncul otomatis di pivot CEK DEVIASI HARIAN; `[Akumulasi]` ikut meng-akumulasi COM. Baris detail 15.810 → 18.972; **18 kolom drillthrough tidak berubah** (COM = baris, bukan kolom) |
+   444→| 11 | Label kolom Indikasi | kalimat panjang (mis. "FIX: Barang Keluar / BOM belum tercatat …") | **KODE ringkas (v9)** — `R1+cek`, `R2`, `R3`, `R3+BM`, `WST-penuh/sebagian/lebih`, `NOISE`, `R4+`, `R5-`, `R0`, `COM<0-flag` (legenda: seksi "LEGENDA INDIKASI v9"); **975 baris** mendapat label baru hasil audit (204 `COM<0-flag`, 400 `WST-*`, 356 `R1+cek`, 14 `R3+BM`, 1 `NOISE`) |
+   445→| 12 | Struktur tabel `F_Deviasi` | 15.880 baris (cache pivot) × 18 kolom | v8: 18.972 × 18; **v9: 208.692 × 10** (66 baris per item-hari = 6 metrik × 11); baris konteks `Value=null` — diabaikan SUM/measure, angka pivot 100% paritas |
+   446→| 13 | Rincian konteks saat drill | tersebar di 18 kolom ke samping | **10 baris konteks berlabel** (SO_KEMARIN … TRIAL) tepat di bawah baris hasil — mudah dibaca vertikal (v9) |
+   447→
+   448→## LEGENDA INDIKASI v9 (kolom `F_Deviasi[Indikasi]`)
+   449→
+   450→Berlaku untuk baris JENIS `1.DEVIASI` dan `5.LOSS/SURPLUS` (JENIS lain & COM ≥ 0 = `-`).
+   451→Kode dipilih ringkas agar mudah difilter/di-group di pivot:
+   452→
+   453→| Kode | Arti | Kapan muncul |
+   454→|---|---|---|
+   455→| `R1+cek` | Barang Masuk belum tercatat — **perlu dicek** | SO naik vs kemarin, tetapi Barang Masuk = 0 |
+   456→| `R2` | Stok SO tidak berkurang meski ada penjualan/BOM (indikasi copy-paste SO) | SO = kemarin, BOM > 0, Barang Masuk = 0 |
+   457→| `R3` | Barang Keluar / BOM belum tercatat | SO turun, Barang Keluar = 0, BOM = 0, Barang Masuk = 0 |
+   458→| `R3+BM` | R3 tetapi ada Barang Masuk — cek catatan masuk/keluar | SO turun, BK = 0, BOM = 0, Barang Masuk > 0 |
+   459→| `WST-penuh` | Deviasi negatif **sepenuhnya** dijelaskan Waste+Susut+Trial | 1.DEVIASI < 0, deviasi + (W+S+T) = 0 (± 0,01) |
+   460→| `WST-sebagian` | Deviasi negatif **sebagian** dijelaskan W+S+T | 1.DEVIASI < 0, deviasi + (W+S+T) masih < 0 |
+   461→| `WST-lebih` | W+S+T **melebihi** deviasi (selisih takaran) | 1.DEVIASI < 0, deviasi + (W+S+T) > 0 |
+   462→| `NOISE` | Selisih pembulatan takaran — abaikan | nilai ≠ 0 dan \|nilai\| < 0,25 |
+   463→| `R4+` | SO lebih banyak dari hitungan (tanpa pola khusus) | deviasi > 0 |
+   464→| `R5-` | SO lebih sedikit dari hitungan (tanpa pola khusus) | deviasi < 0 |
+   465→| `R0` | Stok sesuai perhitungan | deviasi = 0 persis |
+   466→| `COM<0-flag` | Pemakaian negatif — hitungan tidak masuk akal | JENIS `6.PEMAKAIAN (COM)`, COM < 0 |
+   467→
+   468→> **Pemetaan dari label lama (kalimat panjang v8):** `R1`→`R1+cek` (semua,
+   469→> karena audit menunjukkan pola ini wajib diverifikasi), `R2`→`R2`,
+   470→> `R3`→`R3` (tambahan `R3+BM` bila ada Barang Masuk), `R4+`/`R5-` tetap
+   471→> (deviasi negatif kini ditafsirkan dulu lewat `WST-*`), nilai 0 → `R0`
+   472→> (dulu `-`). **975 baris** berubah label: 204 `COM<0-flag` (dulu tak
+   473→> berlabel), 400 `WST-*` (deviasi negatif yang ternyata dijelaskan
+   474→> Waste/Susut/Trial), 356 `R1+cek`, 14 `R3+BM`, 1 `NOISE`. Kalimat
+   475→> **Keterangan** ("SO lebih sedikit/banyak daripada perhitungan …")
+   476→> **TIDAK berubah**.
+   477→
+   478→---
+   479→
+   480→## PANEN OPTIMASI
+   481→
+   482→- ❌ Hilang: `List.Generate` per item (M paling berat — running total kini 1 measure)
+   483→- ❌ Hilang: query pivot hari `[FINAL] PIVOT HASIL SO` (kini tabel long `F_HasilSO`)
+   484→- ❌ Hilang: 3 cache pivot duplikat (2×15.880 + 1.199 baris, ± 630 KB per file)
+   485→- ❌ Hilang: refresh ulang penuh tiap ganti slice/filter
+   486→- ✅ Double-click CEK DEVIASI HARIAN = **18 kolom persis sampel** (v2)
+   487→- ✅ Pivot CEK DEVIASI HARIAN tanpa measure (Sum of Value, seperti sampel)
+   488→- ✅ v7: 6 metrik + COM **single-pass di `Table.Group`** — hapus 5
+   489→  `Table.AddColumn` full-scan + cast sort per baris (angka identik; COM
+   490→  nol biaya tambahan — memakai list yang sudah dievaluasi)
+   491→- ✅ v9: **emisi FAST metric-major** — seluruh 208.692 baris dirakit dengan
+   492→  operasi list C-level (`List.Repeat`/`List.Combine`); nilai konteks dihitung
+   493→  1× per grup lalu disalin ke 6 blok JENIS (**66× lebih sedikit closure**
+   494→  per elemen vs desain interleaved; paritas angka 18.972/18.972 terbukti)
+   495→- ⚠️ Kembali ada: `Table.Group` custom per item di `F_Deviasi` (pembentuk
+   496→  SO_KEMARIN/Stock Seharusnya/6 metrik). Ini konsekuensi sadar agar 18 kolom
+   497→  melekat di baris untuk drillthrough — diukur tetap jauh lebih ringan daripada
+   498→  pipeline lama (1× hitung vs 2× cache + List.Generate + pivot M).
+   499→
+   500→## MENGAPA PERHITUNGAN METRIK TETAP DI QUERY (M), BUKAN 100% DI DATA MODEL?
+   501→
+   502→Pertanyaan: "filter JENIS untuk PIVOT HASIL SO, perhitungan Stock Seharusnya,
+   503→dan perhitungan deviasi — kenapa tidak dipindah 100% ke Data Model biar
+   504→lebih cepat?" Jawaban singkat: **sudah ada di garis pembagian optimal.**
+   505→Kuncinya bukan "M vs DAX", tapi KAPAN angka dihitung:
+   506→
+   507→| Tempat | Kapan dihitung | Kecepatan interaksi pivot |
+   508→|---|---|---|
+   509→| Kolom hasil M (sekarang) | 1× saat Refresh | Storage engine murni — tercepat yang mungkin |
+   510→| DAX calculated column | 1× saat Refresh (formula engine, baris-per-baris) | Sama cepatnya — **tidak ada yang bertambah cepat** |
+   511→| DAX measure | TIAP klik/slice/filter | Hanya menang jika nilai bergantung konteks filter |
+   512→
+   513→**Kenapa Stock Seharusnya + SO_KEMARIN + 5 metrik + Keterangan/Indikasi
+   514→tetap di M:**
+   515→1. Angkanya snapshot historis bulan berjalan — tidak berubah setelah
+   516→   refresh → precompute 1× lalu simpan statis = optimal. Measure berarti
+   517→   membayar hitung ulang berkali-kali untuk hasil yang identik.
+   518→2. SO_KEMARIN = chaining antar-baris (hari N memakai SO hari N-1 per item).
+   519→   Di M: `Table.Group` + List, single-pass, sudah di-buffer (1× evaluasi).
+   520→   Di DAX calculated column: context transition × 15.810 baris — tidak lebih
+   521→   cepat, cuma pindah tempat hitung, dan rumus jadi sulit di-debug
+   522→   (PQ punya preview per-step, DAX calc column tidak).
+   523→3. **Syarat keras drillthrough (permintaan migrasi v2):** double-click pivot
+   524→   CEK DEVIASI harus menampilkan 18 kolom KATEGORI..Indikasi persis sampel.
+   525→   Show Details HANYA menampilkan kolom fisik — measure tidak pernah muncul.
+   526→   Jadi semua metrik WAJIB kolom material, di M atau calc column; keduanya
+   527→   sama-sama dihitung saat refresh, maka dipilih yang mudah dibaca = M.
+   528→4. Keterangan/Indikasi = nested IF teks → di DAX jadi `SWITCH` panjang yang
+   529→   sulit dirawat.
+   530→
+   531→**Filter JENIS untuk PIVOT HASIL SO — ada di PIVOT, bukan di M (diperbaiki v5):**
+   532→- Ground truth file sampel: tabel query lama "[FINAL] PIVOT HASIL SO" memuat
+   533→  SEMUA 8 JENIS (dibuktikan sharedItems cache3) dan pivotnya memfilter lewat
+   534→  REPORT FIELD "JENIS" (default SO, bisa diganti interaktif — sel A1/B1
+   535→  sheet sampel: `JENIS | SO`). v1–v4 sempat mengeraskan slice `JENIS="SO"`
+   536→  di query — angka default-nya benar, tapi dropdown-nya hilang. v5:
+   537→  `F_HasilSO` memuat semua 8 JENIS + kolom `JENIS`, slice pindah ke
+   538→  FILTERS pivot (default SO) = paritas penuh; filter field pivot tetap
+   539→  100% storage engine (tanpa formula engine), jadi tidak ada biaya performa.
+   540→- Yang TETAP wajib di M adalah DOMAIN tabelnya: join RFC_Kode (item berkode
+   541→  — domainnya memang beda dari F_Deviasi: ada GORENG MEKAR, tanpa KUAH
+   542→  BAKSO) + buang `Attribute=null`. Measure memang tak bisa mengubah domain
+   543→  BARIS pivot, tapi slice satu kolom (JENIS=SO) tidak butuh measure — cukup
+   544→  field filter di pivot.
+   545→- **COM (`6.PEMAKAIAN (COM)`) mengikuti garis yang sama (v6):** nilainya
+   546→  snapshot historis + rantai antar-baris (pola identik SO_KEMARIN) →
+   547→  materialisasi di M saat refresh; muncul sebagai nilai `JENIS` sehingga
+   548→  pemilihannya tetap storage engine murni. Cek silang otomatis ke angka
+   549→  asli cache lama lewat identitas COM = BOM − 1.DEVIASI: 3.091 cocok
+   550→  persis + 9 known-fix hari-1 (LAPORAN-VALIDASI Lampiran 6).
+   551→- **COM di `F_Deviasi` (v7) — jalur yang sama persis:** rantai antar-baris
+   552→  → materialisasi M di dalam `Table.Group` yang sama dengan SO_KEMARIN
+   553→  (nol evaluasi tambahan); tampil sebagai **nilai `JENIS`** (bukan kolom)
+   554→  sehingga kunci 18 kolom drillthrough tetap utuh dan pemilihan COM di
+   555→  pivot tetap storage engine murni. Cek silang otomatis ke angka asli
+   556→  cache1 lewat identitas COM = BOM − 1.DEVIASI: 3.153 persis + 9
+   557→  known-fix hari-1 (LAPORAN-VALIDASI Lampiran 7).
+   558→
+   559→**Yang memang pindah ke model: hanya [Akumulasi]** — running total
+   560→bergantung konteks (kolom pivot = hari berjalan). Di M ia butuh
+   561→`List.Generate` sekuensial (terberat, sudah dihapus); di DAX cukup 1 measure
+   562→dengan cache storage engine. Inilah garis bagi yang benar:
+   563→**kontekstual → measure DAX; statis → materialisasi di M.**
+   564→
+   565→**"100% ke model" mustahil secara struktur:** Data Model hanya menerima
+   566→tabel jadi. Gabungan 8 sumber, unpivot hari 1..31, konversi satuan ke gr,
+   567→join LINK pecahan→induk, label JENIS, filter KUAH BAKSO — semua operasi
+   568→bentuk/ETL yang tidak ada padanannya di DAX. Yang bisa "dipindahkan" hanya
+   569→lapisan metrik terakhir, dan di lapisan itu materialisasi M = interaksi
+   570→tercepat yang mungkin (Sum of kolom statis = nol formula engine).
+   571→
+   572→Skala data (±16 ribu baris) membuat refresh didominasi overhead per-koneksi
+   573→Excel (44 query), bukan volume — memindahkan metrik ke DAX tidak mengubah
+   574→waktu refresh yang terasa. Kapan jawaban ini berubah? Jika data tumbuh ke
+   575→ratusan ribu/juta baris atau multi-outlet: saatnya keluar dari Excel
+   576→(database + semantic layer), bukan memindahkan beban ke DAX.
+   577→
+   578→## AUDIT PERFORMA v7 — APAKAH INI SUDUH VERSI PALING CEPAT?
+   579→
+   580→Pertanyaan: *"dan ini apakah sudah versi paling cepat? deep audit."* Audit
+   581→dilakukan ke SELURUH rantai M (44 query) + lapisan pivot Data Model.
+   582→Kesimpulan singkat: **ya — setelah v7 tidak ada lagi pekerjaan berat yang
+   583→bisa dihapus dari refresh tanpa mengorbankan fitur; sisa waktunya adalah
+   584→overhead per-koneksi Excel yang tidak bisa dihilangkan dari dalam M.**
+   585→
+   586→### A. Dua lapis kecepatan (jangan dicampur)
+   587→
+   588→| Lapis | Apa yang dihitung | Status |
+   589→|---|---|---|
+   590→| REFRESH (M) | Gabungan 8 sumber → konversi satuan → join → pivot JENIS → rantai SO_KEMARIN → 6 metrik → unpivot. Berat, tapi hanya **1× per refresh** | Materialisasi penuh (v3 + v7 single-pass) |
+   591→| INTERAKSI pivot | Sum of Value / filter JENIS / drillthrough / [Akumulasi] | Semua nilai = kolom fisik → **storage engine murni**; hanya [Akumulasi] yang memakai formula engine (memang kontekstual) |
+   592→
+   593→### B. Temuan audit & perbaikan v7 (satu-satunya sisa yang bisa dioptimalkan)
+   594→
+   595→1. **6 metrik kini single-pass di `Table.Group`** — sebelumnya 5
+   596→   `Table.AddColumn` berantai, masing-masing memindai ulang tabel wide
+   597→   (3.162 baris) + `GetVal` record-lookup per baris (≈ 25 ribu lookup per
+   598→   refresh). Kini 8 `List.Transform` atas list ±31 elemen per item, di
+   599→   dalam grup yang SUDAH mengevaluasi `SOKemarinList`/`StokList` —
+   600→   **nol pemindaian tambahan**. Angka terbukti identik (divalidasi
+   601→   otomatis vs cache1).
+   602→2. **COM = nol biaya tambahan** — `ComList` memakai `SOKemarinList`,
+   603→   `MasukList`, `KeluarList`, `SOList` yang sudah dievaluasi untuk Stock
+   604→   Seharusnya; biaya = 1 `List.Transform` per item (±31 elemen × 102 item).
+   605→3. **Sort rantai tanpa cast per baris** — key lama
+   606→   `each try … otherwise …` per baris = dead weight (Attribute sudah
+   607→   Int64 sejak `Raw Rekap Mentah`; null sudah difilter sebelumnya).
+   608→   Kini `{{"Attribute", Order.Ascending}}` — identik dengan rantai COM
+   609→   `F_HasilSO`.
+   610→4. **Inventaris buffer — semua titik multi-enumerasi tertutup**: hub
+   611→   `SRC_AllSources` (7 tabel master; field record lazy + memoized),
+   612→   `IPT_Waste BnP` (unpivot dipakai 3 cabang), `fnProcessLinkLookup` /
+   613→   `fnProcessSOHarian` (unpivot dipakai 2 cabang), `Raw Rekap Mentah`
+   614→   (ujung pipeline), `Raw Rekap Mentah [FINAL]` (pra-pivot hari),
+   615→   `F_Deviasi` (pra-pivot JENIS + per-grup), `F_HasilSO` (`Base`
+   616→   pra-rantai + per-grup). Tidak tersisa enumerasi ganda tanpa buffer.
+   617→5. **Filter sebelum join** sudah diterapkan (KUAH BAKSO sebelum join
+   618→   Kategori — fix P0-4; domain `F_HasilSO` difilter KODE≠null sebelum
+   619→   rantai COM). Semua join = `Table.NestedJoin` + Expand pada kunci
+   620→   teks kecil (master ±502 baris) — bukan faktor waktu.
+   621→
+   622→### C. Yang TIDAK bisa lebih cepat lagi (struktur, bukan M)
+   623→
+   624→| Kandidat "optimasi" | Kenapa ditolak |
+   625→|---|---|
+   626→| Pindahkan metrik ke DAX calculated column | Dihitung saat refresh juga (formula engine, per baris) — tidak lebih cepat, cuma pindah tempat; drillthrough 18 kolom tetap wajib kolom fisik |
+   627→| Hapus `Table.Group` rantai | SO_KEMARIN/COM = perhitungan **antar-baris** (hari N pakai hari N−1) — tidak ada padanan yang lebih murah; sudah single-pass |
+   628→| Hapus buffer | Buffer = jaminan 1× evaluasi; tanpa itu, lazy M mengevaluasi ulang gabungan 8 sumber tiap kali list/pivot mengenumerasi |
+   629→| Gabung `F_Deviasi` + `F_HasilSO` jadi 1 tabel | Domain berbeda (Cek Deviasi: non-MENU-MIX, semua kategori; Hasil SO: item berkode + GORENG MEKAR/MENU MIX) — 2 fakta memang 2 tabel; rantai COM memang dihitung terpisah di 2 domain |
+   630→| `[Akumulasi]` dibuat "lebih pintar" | Rumus sudah minimal & kompatibel Excel 2016; mayoritas kerja ditangani storage engine |
+   631→
+   632→### D. Ke mana waktu refresh sebenarnya pergi
+   633→
+   634→- **44 koneksi PQ** — tiap koneksi punya biaya tetap (baca sheet, bangun
+   635→  mashup, verifikasi). Ini penghuni terbesar waktu refresh, dan ke-44
+   636→  query terbukti dipakai (audit dependency v4) — tidak bisa dihapus.
+   637→- **Volume data sendiri kecil** (±16 ribu baris long; `F_Deviasi`
+   638→  18.972 baris) — semua operasi list/group selesai dalam hitungan
+   639→  milidetik.
+   640→- `Raw Rekap Mentah` dipakai 3 tabel sekaligus (`F_Deviasi`, `F_HasilSO`,
+   641→  `[FINAL]`) — dalam satu sesi Refresh All, engine modern mengevaluasi
+   642→  query bersama satu kali; kalaupun engine tidak meng-cache, `Table.Buffer`
+   643→  di ujung `Raw Rekap Mentah` tetap menjamin evaluasi tunggal per
+   644→  pemakaian. Ini perilaku engine — bukan sesuatu yang bisa (atau perlu)
+   645→  ditulis ulang di M.
+   646→
+   647→### E. Kesimpulan audit
+   648→
+   649→**v7 = batas atas arsitektur Excel** untuk laporan ini: materialisasi 1×
+   650→per refresh, interaksi pivot 100% storage engine (plus 1 measure
+   651→kontekstual), rantai antar-baris single-pass, seluruh titik enumerasi
+   652→ganda ter-buffer, COM tanpa biaya tambahan. Jika data tumbuh ke ratusan
+   653→ribu baris atau multi-outlet, pengunci berikutnya bukan M lagi — saatnya
+   654→pindah platform (database + semantic layer), bukan memindahkan beban ke DAX.
+   655→
+   656→## JIKA MINTA ANGKA PERSIS LAMA (mode legacy)
+   657→
+   658→Angka lama hari-1 untuk 9 item itu berasal dari bug (SO_KEMARIN=0 padahal stok awal ada
+   659→di baris yang sama — kontradiksi internal di output lama sendiri). Kalau karena alasan
+   660→audit butuh replikasi bug-for-bug, hubungi saya — varian legacynya bisa dibuat
+   661→(jangan filter `Attribute = null` di awal `F_Deviasi` + tambah 1 measure penyesuaian).
+   662→Default panduan ini = versi benar.
+   663→
