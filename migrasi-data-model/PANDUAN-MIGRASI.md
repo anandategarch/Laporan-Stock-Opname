@@ -1,6 +1,30 @@
 # PANDUAN MIGRASI — Perhitungan Berat ke Data Model
 ## Laporan Stock Opname (Full Power Query → Power Query + DAX)
 
+> **📦 STATUS FILE (UPDATE v12 — INDIKASI ENAM KOMPONEN + AUDIT RUMUS 2.4):**
+> **`SAMPEL 2.xlsx`** kini memakai `F_Deviasi` **v12**: kolom **`Indikasi`**
+> kini mendeteksi **SELURUH penyebab deviasi rumus Bab 2.4 Modul Panduan
+> Stock Opname** — bukan hanya waste/BM/penjualan. Tiga sinyal statistik
+> baru (pola & syarat sama dengan v11: median hari-positif, >= 5 hari):
+> **`susutLow`** (susut < ½ median — "Kemungkinan SUSUT belum diinput /
+> belum lengkap … Cek INPUT SUSUT"), **`trialLow`** (trial < ½ median —
+> "Kemungkinan TRIAL belum diinput / belum lengkap … Cek INPUT TRIAL
+> BAHAN"), dan **`keluarBias`** (Barang Keluar < ½ median — "… padahal
+> biasanya ada Barang Keluar sekitar X per hari. Kemungkinan retur/mutasi
+> belum diinput"). Dengan ini keenam komponen rumus 2.4 semuanya punya
+> deteksi: Barang Masuk → `bmGhost` + cabang stok-naik; penjualan →
+> `bomHabit` + cabang SO-copy; Waste → `wasteLow`; Susut → `susutLow`;
+> Trial → `trialLow`; Barang Keluar → `keluarBias` + penyebutan eksplisit
+> di semua cabang umum. **Angka/Value TIDAK berubah 1 sel pun** — pipeline
+> nilai byte-identik v11 (54 baris teks v11 tetap byte-identik; hanya blok
+> IndText + 3 median + call-site yang disisip). Audit rumus 2.4 terhadap
+> angka produksi (pivot cache file asli, 102 item x 31 hari): **SEMUA
+> identitas 3.162/3.162 LULUS** — lihat seksi **"RUMUS INTI BAB 2.4 MODUL
+> ↔ IMPLEMENTASI"** di bawah dan skrip `validasi_rumus_2_4.py`.
+> Snapshot J14/R4 tidak berubah (cabang bmGhost & "terjawab sebagian"
+> dipertahankan sebelum sinyal baru). Aktivasi: buka `SAMPEL 2.xlsx` →
+> **Data → Refresh All** → double-click pivot CEK DEVIASI HARIAN.
+>
 > **📦 STATUS FILE (UPDATE v10 — INDIKASI SELARAS MODUL PANDUAN STOCK OPNAME):**
 > **`SAMPEL 2.xlsx`** kini memakai `F_Deviasi` **v10**: kolom
 > **`Indikasi`** pada kartu drillthrough (double-click pivot CEK DEVIASI
@@ -556,6 +580,80 @@ hanya teks label + 3 sinyal statistik baru).
 >   menampilkan deteksi bmGhost: "Barang Masuk 4,000,000 tidak terlihat di
 >   stok…"; Detail1 = KECAP BAKSO tanggal 14 — label sebagian terjawab) adalah
 >   snapshot statis; angka live muncul saat Refresh All + double-click pivot.
+
+---
+
+### Tambahan label v12 (sinyal susut / trial / barang-keluar — pola & syarat sama dengan wasteLow)
+
+| Pemicu | Label v12 (contoh dengan angka) |
+|---|---|
+| Susut di bawah biasanya (`susutLow`), baris 1.DEVIASI dgn W/S/T tercatat | "Kemungkinan SUSUT belum lengkap: hari ini hanya 0 padahal biasanya sekitar 199 per hari. Lengkapi INPUT SUSUT dulu — sisa 385.75 baru dicari kalau susut sudah benar." |
+| Susut di bawah biasanya, baris 5.LOSS/SURPLUS | "Kemungkinan SUSUT belum diinput: loss 385.75 belum terjelaskan dan susut hari ini 0 padahal biasanya sekitar 199 per hari. Cek INPUT SUSUT tanggal ini." |
+| Trial di bawah biasanya (`trialLow`), baris 1.DEVIASI dgn W/S/T tercatat | "Kemungkinan TRIAL belum lengkap: hari ini hanya 0 padahal biasanya sekitar 7.5 per hari. Lengkapi INPUT TRIAL BAHAN dulu — sisa 867 baru dicari kalau trial sudah benar." |
+| Trial di bawah biasanya, baris 5.LOSS/SURPLUS | "Kemungkinan TRIAL belum diinput: loss 867 belum terjelaskan dan trial hari ini 0 padahal biasanya sekitar 7.5 per hari. Cek INPUT TRIAL BAHAN tanggal ini." |
+| Trial di bawah biasanya, stok turun tanpa pemakaian | "Stok turun dari 150 menjadi 50 tanpa pemakaian tercatat — padahal biasanya terpakai trial sekitar 7.5 per hari. Kemungkinan TRIAL belum diinput. Cek INPUT TRIAL BAHAN tanggal ini." |
+| Barang Keluar di bawah biasanya (`keluarBias`), stok turun tanpa pemakaian | "Stok turun dari 150 menjadi 50 tanpa pemakaian tercatat — padahal biasanya ada Barang Keluar sekitar 12 per hari. Kemungkinan retur/mutasi belum diinput. Cek INPUT BARANG KELUAR tanggal ini." |
+
+> **Catatan penting v12:**
+> - Urutan prioritas dalam satu cabang tidak berubah; sinyal baru disisip
+>   SETELAH kondisi v11 yang lebih spesifik: cabang W/S-T → **bmGhost >
+>   wasteLow > susutLow > trialLow > dugaan umum**; cabang "stok turun tanpa
+>   pemakaian" → **BM > 0 > bomHabit > keluarBias > susutLow > trialLow >
+>   umum**. Akibatnya SEMUA label v11 yang tidak tersentuh sinyal baru tetap
+>   sama persis (6.136 dari 6.324 sel label pada domain kanonis).
+> - Sinyal menyala hanya bila item punya kebiasaan terukur **>= 5 hari
+>   positif** sebulan (median hari-positif). Data Sep-2026: WASTE 24 item,
+>   BOM 51 item, TRIAL 10 item, SUSUT 1 item (DAUN BAWANG FRESH), Barang
+>   Keluar 0 item (keluarBias tetap siaga untuk bulan dengan rutinitas
+>   retur/mutasi harian).
+> - Dampak vs v11: 188 label dipertajam (186 trialLow + 2 susutLow, contoh
+>   nyata DAUN BAWANG FRESH tgl 12 — median susut 199/hari padahal susut
+>   hari itu 0); snapshot J14 (SELEDRI tgl 24, bmGhost) & R4 (KECAP BAKSO
+>   tgl 14) tidak berubah.
+
+---
+
+## RUMUS INTI BAB 2.4 MODUL ↔ IMPLEMENTASI (audit v12)
+
+Rumus Modul Panduan Stock Opname Bab 2.4 "Logika Perhitungan Inti":
+
+```
+Stok seharusnya = Stok awal + Barang masuk - Barang keluar
+                  - Pemakaian penjualan (BOM) - Waste - Susut - Trial
+Deviasi         = Hasil SO fisik - Stok seharusnya
+Loss/Surplus    = Deviasi - Waste - Susut - Trial
+(Stok awal khusus tanggal 1; tanggal 2-31 memakai stok/SO kemarin)
+```
+
+Pemetaan ke implementasi workbook — diaudit oleh
+`validasi_rumus_2_4.py` terhadap **angka ground-truth produksi** (pivot
+cache file asli `Sampel Baru.xlsx`, 102 item x 31 hari = 3.162 item-hari):
+
+| Komponen rumus 2.4 | Lokasi di `F_Deviasi` | Bukti audit |
+|---|---|---|
+| Stok awal (tgl 1 saja) | `SO_KEMARIN` hari-1 = `STOCK AWAL` | 102/102 item (bug lama 9 item hari-1 pada file produksi sudah diperbaiki migrasi — "known-fix" 45 sel) |
+| Stok kemarin (tgl 2-31) | `SO_KEMARIN` = SO hari sebelumnya | 3.060/3.060 |
+| + Barang masuk | `Stock Seharusnya` = SO_KEMARIN + BM - BK - BOM | 3.162/3.162 |
+| - Barang keluar | `Stock Seharusnya` (komponen BK) | 3.162/3.162 |
+| - Pemakaian penjualan (BOM) | `Stock Seharusnya` (komponen BOM) | 3.162/3.162 |
+| - Waste | `5.LOSS/SURPLUS` = 1.DEVIASI - 2.WASTE - 3.SUSUT - 4.TRIAL, dgn 2.WASTE = -\|W\| | 3.162/3.162 |
+| - Susut | idem, 3.SUSUT = -\|S\| | 3.162/3.162 |
+| - Trial | idem, 4.TRIAL = -\|T\| | 3.162/3.162 |
+| Deviasi = SO - Stok seharusnya | `1.DEVIASI` = SO - Stock Seharusnya | 3.162/3.162 |
+| Loss/Surplus = Dev - W - S - T | `5.LOSS/SURPLUS` = 1.DEVIASI - 2.WASTE - 3.SUSUT - 4.TRIAL | 3.162/3.162 |
+
+**Kesetaraan aljabar dengan teks Modul (terbukti numerik 3.162/3.162):**
+angka hasil "Deviasi = Hasil SO fisik - Stok seharusnya (6 komponen)"
+PERSIS sama dengan baris **5.LOSS/SURPLUS** workbook, dan angka hasil
+"Loss/Surplus = Deviasi - Waste - Susut - Trial" PERSIS sama dengan baris
+**1.DEVIASI** workbook. Ini selaras paragraf penjelas Bab 2.4 modul
+sendiri: waste/susut/trial yang sudah diinput "menjelaskan sebagian
+deviasi" sehingga "angka Loss/Surplus yang tersisa adalah bagian yang
+benar-benar perlu ditelusuri penyebabnya" — persis makna kedua baris di
+workbook: **1.DEVIASI** = selisih total terhadap Stock Seharusnya
+(sebelum W/S/T dikurangkan), **5.LOSS/SURPLUS** = sisa yang belum
+terjelaskan (setelah W/S/T). Kesimpulan audit: **seluruh 6 komponen + aturan
+stok awal tanggal-1 masuk perhitungan tanpa ada yang terlewat.**
 
 ---
 

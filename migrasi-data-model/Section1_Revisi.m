@@ -521,13 +521,17 @@ shared F_Deviasi = let
         val as number, soNow as number, soPrev as number,
         masuk as number, keluar as number, bom as number,
         waste as number, susut as number, trial as number,
-        medWst as number, medBom as number, isDeviasi as logical
+        medWst as number, medBom as number, medSusut as number,
+        medTrial as number, medKeluar as number, isDeviasi as logical
     ) as text =>
         let
             wst = Number.Abs(waste) + Number.Abs(susut) + Number.Abs(trial),
             sisa = val + wst,
             Fmt = (x as number) as text => Number.ToText(Number.Round(Number.Abs(x), 2), "#,##0.##"),
             wasteLow = medWst > 0 and Number.Abs(waste) < 0.5 * medWst,
+            susutLow = medSusut > 0 and Number.Abs(susut) < 0.5 * medSusut,
+            trialLow = medTrial > 0 and Number.Abs(trial) < 0.5 * medTrial,
+            keluarBias = medKeluar > 0 and keluar < 0.5 * medKeluar,
             bomHabit = medBom > 0 and bom = 0,
             bmGhost = masuk > 0 and (keluar + bom) < 0.25 * masuk and val < 0 and Number.Abs(val) > 0.5 * masuk,
             BmGhostText = "Barang Masuk " & Fmt(masuk) & " tidak terlihat di stok (stok sekarang " & Fmt(soNow) & ") — kemungkinan salah satuan atau barang belum diterima. Cek INPUT BARANG MASUK tanggal ini."
@@ -541,6 +545,12 @@ shared F_Deviasi = let
                     "Stok turun dari " & Fmt(soPrev) & " menjadi " & Fmt(soNow) & " padahal ada Barang Masuk " & Fmt(masuk) & " dan tidak ada pemakaian tercatat — kemungkinan Barang Keluar atau Waste belum diinput, atau BM dobel. Cek INPUT BARANG KELUAR, lalu INPUT BARANG MASUK."
                 else if bomHabit then
                     "Stok turun dari " & Fmt(soPrev) & " menjadi " & Fmt(soNow) & " tanpa pemakaian tercatat — padahal biasanya terpakai sekitar " & Fmt(medBom) & " per hari. Kemungkinan penjualan belum tercatat. Cek sheet PENJUALAN, lalu INPUT BARANG KELUAR."
+                else if keluarBias then
+                    "Stok turun dari " & Fmt(soPrev) & " menjadi " & Fmt(soNow) & " tanpa pemakaian tercatat — padahal biasanya ada Barang Keluar sekitar " & Fmt(medKeluar) & " per hari. Kemungkinan retur/mutasi belum diinput. Cek INPUT BARANG KELUAR tanggal ini."
+                else if susutLow then
+                    "Stok turun dari " & Fmt(soPrev) & " menjadi " & Fmt(soNow) & " tanpa pemakaian tercatat — padahal biasanya susut sekitar " & Fmt(medSusut) & " per hari. Kemungkinan SUSUT belum diinput. Cek INPUT SUSUT tanggal ini."
+                else if trialLow then
+                    "Stok turun dari " & Fmt(soPrev) & " menjadi " & Fmt(soNow) & " tanpa pemakaian tercatat — padahal biasanya terpakai trial sekitar " & Fmt(medTrial) & " per hari. Kemungkinan TRIAL belum diinput. Cek INPUT TRIAL BAHAN tanggal ini."
                 else
                     "Stok turun dari " & Fmt(soPrev) & " menjadi " & Fmt(soNow) & " tanpa pemakaian tercatat — kemungkinan Barang Keluar, Waste, Susut, atau Trial belum diinput. Cek INPUT BARANG KELUAR, WASTE, SUSUT, TRIAL tanggal ini.")
             else if isDeviasi and val < 0 and wst > 0 then
@@ -552,6 +562,10 @@ shared F_Deviasi = let
                     BmGhostText
                 else if wasteLow then
                     "Kemungkinan WASTE belum lengkap: hari ini hanya " & Fmt(waste) & " padahal biasanya sekitar " & Fmt(medWst) & " per hari. Lengkapi INPUT WASTE dulu — sisa " & Fmt(sisa) & " baru dicari kalau waste sudah benar."
+                else if susutLow then
+                    "Kemungkinan SUSUT belum lengkap: hari ini hanya " & Fmt(susut) & " padahal biasanya sekitar " & Fmt(medSusut) & " per hari. Lengkapi INPUT SUSUT dulu — sisa " & Fmt(sisa) & " baru dicari kalau susut sudah benar."
+                else if trialLow then
+                    "Kemungkinan TRIAL belum lengkap: hari ini hanya " & Fmt(trial) & " padahal biasanya sekitar " & Fmt(medTrial) & " per hari. Lengkapi INPUT TRIAL BAHAN dulu — sisa " & Fmt(sisa) & " baru dicari kalau trial sudah benar."
                 else
                     "Selisih " & Fmt(val) & " baru terjawab sebagian oleh Waste+Susut+Trial " & Fmt(wst) & " — masih ada " & Fmt(sisa) & " yang belum jelas. Cek INPUT BARANG KELUAR dan sheet PENJUALAN tanggal ini.")
             else if val <> 0 and Number.Abs(val) < 0.25 then
@@ -566,6 +580,16 @@ shared F_Deviasi = let
                         "Kemungkinan WASTE belum diinput: stok kurang " & Fmt(val) & " dan waste hari ini " & Fmt(waste) & " padahal biasanya sekitar " & Fmt(medWst) & " per hari. Cek INPUT WASTE tanggal ini."
                     else
                         "Kemungkinan WASTE belum diinput: loss " & Fmt(val) & " belum terjelaskan dan waste hari ini " & Fmt(waste) & " padahal biasanya sekitar " & Fmt(medWst) & " per hari. Cek INPUT WASTE tanggal ini.")
+                else if susutLow then
+                    (if isDeviasi then
+                        "Kemungkinan SUSUT belum diinput: stok kurang " & Fmt(val) & " dan susut hari ini " & Fmt(susut) & " padahal biasanya sekitar " & Fmt(medSusut) & " per hari. Cek INPUT SUSUT tanggal ini."
+                    else
+                        "Kemungkinan SUSUT belum diinput: loss " & Fmt(val) & " belum terjelaskan dan susut hari ini " & Fmt(susut) & " padahal biasanya sekitar " & Fmt(medSusut) & " per hari. Cek INPUT SUSUT tanggal ini.")
+                else if trialLow then
+                    (if isDeviasi then
+                        "Kemungkinan TRIAL belum diinput: stok kurang " & Fmt(val) & " dan trial hari ini " & Fmt(trial) & " padahal biasanya sekitar " & Fmt(medTrial) & " per hari. Cek INPUT TRIAL BAHAN tanggal ini."
+                    else
+                        "Kemungkinan TRIAL belum diinput: loss " & Fmt(val) & " belum terjelaskan dan trial hari ini " & Fmt(trial) & " padahal biasanya sekitar " & Fmt(medTrial) & " per hari. Cek INPUT TRIAL BAHAN tanggal ini.")
                 else if isDeviasi then
                     "Stok fisik kurang " & Fmt(val) & " dari hitungan — kemungkinan Barang Keluar atau penjualan belum tercatat, atau waste/susut/trial belum diinput. Cek INPUT BARANG KELUAR dan PENJUALAN, lalu WASTE/SUSUT/TRIAL."
                 else
@@ -607,6 +631,15 @@ shared F_Deviasi = let
                                 MedBomHabit =
                                     let PosBomDays = List.Select(BOMList, each _ > 0)
                                     in if List.Count(PosBomDays) >= 5 then List.Median(PosBomDays) else 0,
+                                MedSusutHabit =
+                                    let PosSusutDays = List.Select(SusutList, each _ > 0)
+                                    in if List.Count(PosSusutDays) >= 5 then List.Median(PosSusutDays) else 0,
+                                MedTrialHabit =
+                                    let PosTrialDays = List.Select(TrialList, each _ > 0)
+                                    in if List.Count(PosTrialDays) >= 5 then List.Median(PosTrialDays) else 0,
+                                MedKeluarHabit =
+                                    let PosKeluarDays = List.Select(KeluarList, each _ > 0)
+                                    in if List.Count(PosKeluarDays) >= 5 then List.Median(PosKeluarDays) else 0,
 
                                 StockAwal1 = if List.IsEmpty(AwalList) then 0 else AwalList{0},
                                 SOKemarinList = List.FirstN({StockAwal1} & SOList, n),
@@ -653,7 +686,8 @@ shared F_Deviasi = let
                                         DevList{_}, SOList{_}, SOKemarinList{_},
                                         MasukList{_}, KeluarList{_}, BOMList{_},
                                         WasteList{_}, SusutList{_}, TrialList{_},
-                                        MedWstHabit, MedBomHabit, true
+                                        MedWstHabit, MedBomHabit, MedSusutHabit,
+                                        MedTrialHabit, MedKeluarHabit, true
                                     )
                                 ),
                                 IndLossList = List.Transform(
@@ -662,7 +696,8 @@ shared F_Deviasi = let
                                         LossList{_}, SOList{_}, SOKemarinList{_},
                                         MasukList{_}, KeluarList{_}, BOMList{_},
                                         WasteList{_}, SusutList{_}, TrialList{_},
-                                        MedWstHabit, MedBomHabit, false
+                                        MedWstHabit, MedBomHabit, MedSusutHabit,
+                                        MedTrialHabit, MedKeluarHabit, false
                                     )
                                 ),
                                 IndComList = List.Transform(

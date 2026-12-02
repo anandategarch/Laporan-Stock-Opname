@@ -711,3 +711,67 @@ hari positif), `bmGhost` (BM > 0 & pemakaian < ¼ × BM & loss > ½ × BM),
    8.001 formula.
 6. *Snapshot drillthrough diperbarui:* J14 (Sheet3) & R4 (Detail1) menampilkan
    teks v11 hasil simulasi port-Python persis dari M tertanam.
+
+
+## Lampiran 11 — Validasi v12 (Indikasi enam komponen) + Audit rumus Bab 2.4 Modul
+
+**Perubahan v12:** tiga sinyal statistik baru per item (median hari-positif,
+syarat >= 5 hari): `susutLow` (susut < ½ median), `trialLow` (trial < ½
+median), `keluarBias` (Barang Keluar < ½ median) — melengkapi
+`wasteLow`/`bmGhost`/`bomHabit` v11 sehingga SEMUA enam penyebab deviasi
+rumus Bab 2.4 Modul (Barang Masuk, Barang Keluar, Pemakaian penjualan/BOM,
+Waste, Susut, Trial) memiliki deteksi habit masing-masing.
+
+**Bukti validasi:**
+
+1. *Audit rumus 2.4* (skrip `validasi_rumus_2_4.py`; ground truth = pivot
+   cache file produksi asli `Sampel Baru.xlsx`, 102 item x 31 hari;
+   nilai harian metrik diekstrak dari running-total `AKUMULASI` per
+   item-JENIS):
+   - **A. Rumus produksi:** Stock Seharusnya == SO_KEMARIN + BM - BK - BOM
+     (3.162/3.162); 1.DEVIASI == SO - Stock Seharusnya (3.162/3.162);
+     2.WASTE/3.SUSUT/4.TRIAL == -|W|/-|S|/-|T| (3.162/3.162);
+     5.LOSS/SURPLUS == 1.DEVIASI - 2.WASTE - 3.SUSUT - 4.TRIAL (3.162/3.162).
+   - **B. Identitas Modul 2.4:** "Deviasi = SO - Stok seharusnya (6
+     komponen)" == baris 5.LOSS/SURPLUS workbook (3.162/3.162);
+     "Loss/Surplus = Deviasi - Waste - Susut - Trial" == baris 1.DEVIASI
+     workbook (3.162/3.162).
+   - **C. Aturan stok awal:** SO_KEMARIN hari-1 == STOCK AWAL (93/102; 9 item
+     bug lama file produksi terdokumentasi & diperbaiki migrasi — contoh
+     koreksi 1.DEVIASI tgl-1: ADONAN GORENG MEKAR 174.981 -> -11.512,
+     BERAS PUTIH 44.070 -> 9.270, RICE WRAP 0 -> -1.500); SO_KEMARIN hari
+     2-31 == SO hari sebelumnya (3.060/3.060); nilai STOCK AWAL hanya
+     muncul tanggal 1 (102/102).
+   - **D. Identitas pemakaian:** COM == BOM - 1.DEVIASI == SO_KEMARIN + BM -
+     BK - SO (3.162/3.162).
+2. *Edit bedah M:* 54 baris teks v11 tetap **byte-identik** di v12
+   (diperiksa otomatis per-baris); hanya disisipkan: 3 parameter median
+   (signature IndText), 3 definisi sinyal, 3 sub-cabang pada cabang "stok
+   turun tanpa pemakaian", 2 sub-cabang pada cabang deviasi-terjawab, 2
+   sub-cabang pada cabang loss, 3 blok median
+   (MedSusutHabit/MedTrialHabit/MedKeluarHabit), dan perpanjangan 2
+   call-site. Pipeline nilai (StokList/DevList/LossList/ComList + header +
+   Typed + 44 query lain) **byte-identik v11**.
+3. *Sumber tunggal teks:* 9 teks baru dibangun dari `templates_v12.py` yang
+   sama untuk kode M dan simulasi Python — verifikasi 6.324/6.324 sel label
+   identik antara jalur tulis-tangan dan jalur template; 9/9 baris M cocok
+   byte-exact dengan template.
+4. *Diff label v11 -> v12 (domain kanonis 3.162 item-hari x 2 baris):*
+   188 dari 6.324 sel label berubah — seluruhnya penajaman sinyal baru:
+   186 `trialLow` (contoh nyata BAKSO HALUS tgl 1: "Kemungkinan TRIAL belum
+   lengkap: hari ini hanya 0 padahal biasanya sekitar 7.5 per hari.
+   Lengkapi INPUT TRIAL BAHAN dulu — sisa 867 baru dicari kalau trial sudah
+   benar.") + 2 `susutLow` (DAUN BAWANG FRESH tgl 12, median susut 199/hari,
+   susut hari itu 0). 6.136 sel lain byte-identik. Kasus bmGhost/wasteLow/
+   bomHabit tidak berubah klasifikasinya (sinyal baru disisipkan SETELAH
+   kondisi tersebut).
+5. *Snapshot:* J14 (Sheet3, SELEDRI tgl 24, bmGhost) & R4 (Detail1, KECAP
+   BAKSO tgl 14, "terjawab sebagian") tidak berubah — kedua cabang itu
+   dipertahankan sebelum sinyal baru; teks snapshot v11 tetap akurat.
+6. *Integritas workbook:* 193 part utuh, HANYA 1 part berubah
+   (`customXml/item13.xml` / DataMashup); XML valid; envelope DataMashup
+   identik; 45 query utuh; openpyxl load 31 sheet; fix circular reference
+   v10.1 (L167) tetap utuh.
+7. *Statistik habit (domain kanonis, syarat >= 5 hari positif):* WASTE 24
+   item, BOM 51 item, TRIAL 10 item, SUSUT 1 item, BARANG KELUAR 0 item
+   (keluarBias siaga utk bulan dengan rutinitas retur/mutasi).

@@ -9,15 +9,35 @@ Power Query + Data Model (DAX).
 |---|---|
 | `Sampel Baru.xlsx` | File produksi user (periode September 2026) — sumber migrasi v8 |
 | `Sampel Baru (Hasil Migrasi).xlsx` | **Deliverable v9** — hasil migrasi (45 query, 6 folder; `F_Deviasi` emisi long vertikal 208.692 baris + kartu drill 11 baris + Indikasi kode; `F_HasilSO` + baris hitung 6.PEMAKAIAN (COM)) |
-| `SAMPEL 2.xlsx` | File sampel CEK DEVIASI — **v10**: `F_Deviasi` dengan **Indikasi selaras Modul Panduan Stock Opname** (format `KODE \| pola — dugaan penyebab (rujukan Kasus modul) \| Cek pertama: SHEET`; Tabel 8 & 17, 34 Kasus Bab 8, Bab 2.4 & 9.2). Aktivasi: buka file → Data → Refresh All → double-click pivot CEK DEVIASI HARIAN |
+| `SAMPEL 2.xlsx` | File sampel CEK DEVIASI — **v12**: `F_Deviasi` dengan **Indikasi enam komponen** (deteksi habit utk Waste, Susut, Trial, BM, Barang Keluar, dan penjualan/BOM — selaras rumus Bab 2.4 Modul Panduan Stock Opname; v11: bahasa sederhana tim operasional). Aktivasi: buka file → Data → Refresh All → double-click pivot CEK DEVIASI HARIAN |
 | `migrasi-data-model/Section1_Revisi.m` | Kode M hasil migrasi (di-embed byte-exact di deliverable) |
-| `migrasi-data-model/PANDUAN-MIGRASI.md` | Panduan lengkap: langkah migrasi, upgrade, perilaku berbeda, legenda Indikasi v9 & v10, audit performa |
+| `migrasi-data-model/PANDUAN-MIGRASI.md` | Panduan lengkap: langkah migrasi, upgrade, perilaku berbeda, legenda Indikasi v9-v12, pemetaan rumus Bab 2.4, audit performa |
 | `migrasi-data-model/DAX-Measures.dax` | Measure DAX yang dibutuhkan ([Akumulasi]) |
-| `migrasi-data-model/LAPORAN-VALIDASI.md` | Bukti validasi per versi (Lampiran 1–9) |
+| `migrasi-data-model/LAPORAN-VALIDASI.md` | Bukti validasi per versi (Lampiran 1–11) |
+| `migrasi-data-model/validasi_rumus_2_4.py` | Audit rumus Bab 2.4 Modul Panduan vs angka produksi (6 komponen + aturan stok awal tanggal-1; jalankan: `python validasi_rumus_2_4.py`) |
 | `DOKUMENTASI-TEKNIS-LAPORAN-STOCK-OPNAME.pdf` | Dokumentasi teknis sistem lama (16 kelemahan terverifikasi, skenario error) |
 
 ## Riwayat versi (ringkas)
 
+- **v12** — **Indikasi enam komponen + audit rumus Bab 2.4** (diterapkan di
+  `SAMPEL 2.xlsx` + `Section1_Revisi.m`): tiga sinyal statistik baru
+  melengkapi v11 agar **SELURUH penyebab deviasi rumus Bab 2.4 Modul
+  Panduan Stock Opname** terdeteksi — **susutLow** (susut < ½ median
+  hari-positif, contoh nyata DAUN BAWANG FRESH tgl 12: "Kemungkinan SUSUT
+  belum lengkap: hari ini hanya 0 padahal biasanya sekitar 199 per hari"),
+  **trialLow** (trial < ½ median — contoh BAKSO HALUS: "…biasanya sekitar
+  7.5 per hari. Lengkapi INPUT TRIAL BAHAN dulu…"), **keluarBias**
+  (Barang Keluar di bawah biasanya — dugaan retur/mutasi belum diinput).
+  Enam komponen kini lengkap: BM → bmGhost, penjualan → bomHabit, Waste →
+  wasteLow, Susut → susutLow, Trial → trialLow, Barang Keluar → keluarBias.
+  **Angka/Value 100% tidak berubah** (edit bedah: 54 baris teks v11 tetap
+  byte-identik; hanya blok IndText + 3 median + call-site disisip; 188 dari
+  6.324 label dipertajam di domain kanonis). **Audit rumus 2.4** terhadap
+  angka produksi (skrip baru `validasi_rumus_2_4.py`): keenam komponen +
+  aturan "stok awal khusus tanggal 1, tanggal 2-31 pakai SO kemarin"
+  terbukti masuk perhitungan 3.162/3.162 item-hari; identitas
+  "Deviasi = SO - Stok seharusnya (6 komponen)" == baris 5.LOSS/SURPLUS dan
+  "Loss/Surplus = Deviasi - W - S - T" == baris 1.DEVIASI terbukti persis.
 - **v11** — **Indikasi bahasa sederhana untuk tim operasional** (diterapkan di
   `SAMPEL 2.xlsx` + `Section1_Revisi.m`): semua kode v10 (`R1+cek`, `WST-*`,
   `R5-`, dst.) diganti kalimat pendek yang langsung menyebut dugaan penyebab
