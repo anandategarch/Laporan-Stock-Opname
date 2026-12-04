@@ -10,8 +10,8 @@
 ## `SAMPEL 2 (1).xlsx` — MASTER DATA STOCK OPNAME (JANGAN DIHAPUS)
 
 Workbook master stock opname (30 sheet, ~4,4 MB) — sumber data model &
-validasi rumus aplikasi web. **Versi v13.1** (fix error drill-through, lihat
-changelog di bawah).
+validasi rumus aplikasi web. **Versi v13.2** (fix error refresh "Duplicate
+column 'Keterangan' in the rowset", lihat changelog di bawah).
 
 - **Sheet input:** `INPUT SO HARIAN`, `INPUT BARANG MASUK`, `INPUT BARANG KELUAR`,
   `INPUT PENJUALAN 00`, `INPUT PROMIX 04`, `WASTE BAHAN dan PACKAGING`,
@@ -39,7 +39,83 @@ ROLLING BASE: tgl 1 = STOK AWAL; tgl 2–31 = FISIK kemarin (mode FISIK)
 
 ---
 
-## CHANGELOG v13.1 — FIX ERROR "Drillthrough failed … coordinate out of range" (file ini, JANGAN DIHAPUS)
+## CHANGELOG v13.2 — FIX ERROR REFRESH "Duplicate column 'Keterangan' in the rowset" (file ini, JANGAN DIHAPUS)
+
+### Gejala & akar masalah (di v13.1)
+
+Setelah Refresh All muncul:
+
+> We couldn't refresh multiple tables, including 'F_Deviasi' from connection
+> 'Query - F_Deviasi'. Here's the error message we got:
+> **Duplicate column 'Keterangan' in the rowset.**
+> An error occurred while processing table 'F_Deviasi'.
+> The current operation was cancelled because another operation in the transaction failed.
+
+Akar masalah: M code v13.1 menghasilkan **14 kolom** (10 lama + 4 baru), dan
+di antaranya ada **2 pasang yang hanya beda besar/kecil huruf**:
+
+- `Keterangan` (lama) vs `KETERANGAN` (baru)
+- `Indikasi` (lama) vs `INDIKASI` (baru)
+
+Power Query sendiri **case-sensitive** (query jalan normal), tetapi saat LOAD
+ke **Data Model**, layer rowset/Vertipaq **case-insensitive** → dianggap
+kolom duplikat → refresh `F_Deviasi` gagal, dan karena satu transaksi, tabel
+lain ikut dibatalkan ("multiple tables").
+
+### Perbaikan v13.2 (hanya query `F_Deviasi` — tidak ada yang lain)
+
+Setelah 4 kolom baru dibuat, **2 kolom lama yang bentrok DIHAPUS** dari output:
+
+```
+Final = Table.RemoveColumns(WithIndikasi, {"Keterangan", "Indikasi"})
+```
+
+Isi keduanya sudah terbawa utuh oleh kolom baru `KETERANGAN` & `INDIKASI`.
+Kolom akhir `F_Deviasi` = **12 kolom, semua unik (tidak ada yang bentrok
+besar/kecil huruf)**:
+
+`KATEGORI, NAMA BARANG, JENIS, SATUAN, Attribute, METRIK, Value, Rincian,
+TANGGAL, KETERANGAN, NILAI, INDIKASI`
+
+Yang TETAP aman (tidak berubah):
+
+- `Attribute`, `METRIK`, `Value`, `Rincian` dipertahankan → pivot cache
+  `CEK DEVIASI HARIAN` / `AKUMULASI` / `PIVOT HASIL SO (2)` dan measure
+  `[Sum of Value 2]` / `[Akumulasi]` tetap valid.
+- MDX koneksi drill (id 48) RETURN 8 kolom — semuanya masih ada.
+- queryTable2 (kartu `Sheet3`) 8 field `F_Deviasi[...]` — semuanya masih ada.
+- Bagian lain dari workbook **byte-identik** dengan v13.1 (hanya M code di
+  `customXml/item13.xml` yang berubah).
+
+Tervalidasi 33 pemeriksaan otomatis: zip & XML well-formed, satu-satunya part
+yang berubah = DataMashup, kolom final 12 & bebas duplikat case-insensitive,
+semua referensi (queryTable2/MDX/pivotCache) valid, M di luar `F_Deviasi`
+identik dengan v12 asli.
+
+### Cara pakai
+
+1. Download file ini → buka → **Data → Refresh All** (pertama ±1–2 menit).
+2. Kartu `Sheet3` / hasil double-click pivot `CEK DEVIASI HARIAN` /
+   `AKUMULASI` berkolom: KATEGORI, NAMA BARANG, JENIS, SATUAN, TANGGAL,
+   KETERANGAN, NILAI, INDIKASI.
+
+### Patch workbook yang sudah dipaste v13.1 (tanpa ganti file)
+
+1. Data → Queries & Connections → `F_Deviasi` → Advanced Editor → ganti seluruh
+   isinya dengan `F_Deviasi_v13_2.m` → Done.
+2. Klik kanan query `F_Deviasi` → **Refresh** → kini sukses (12 kolom, bebas
+   bentrok nama).
+3. Kalau kartu drill `Sheet3` masih error saat Refresh All: cek koneksi drill
+   (Data → Connections → `ModelConnection_ExternalData_1` → Properties →
+   Definition → Command text) — pastikan RETURN-nya 8 kolom baru (lihat MDX di
+   changelog v13.1 di bawah), bukan 10 kolom lama (kolom `Keterangan`/`Indikasi`
+   sudah tidak ada di model).
+4. Kartu lama bisa menyisakan kolom lama tanpa data — hapus kolom sisa itu
+   (klik kanan kolom → Delete → Table Columns).
+
+---
+
+## CHANGELOG v13.1 — FIX ERROR "Drillthrough failed … coordinate out of range" (SUPERSEDED oleh v13.2 — v13.1 masih memicu "Duplicate column 'Keterangan'")
 
 ### Gejala & akar masalah (di v13 lama)
 
@@ -89,13 +165,15 @@ TANGGAL, KETERANGAN, NILAI, INDIKASI** — angka pivot 100% tidak berubah.
    (kartu butuh kolom baru yang baru muncul setelah model di-refresh).
 4. Opsional (kalau mau hasil double-click selalu 8 kolom rapi): di Power Pivot
    → tabel `F_Deviasi` → klik kanan kolom lama (`Attribute`, `METRIK`,
-   `Value`, `Rincian`, `Keterangan`, `Indikasi`) → **Hide**. Kolom tersembunyi
-   tetap dipakai pivot & measure, jadi angka tidak berubah.
+   `Value`, `Rincian`) → **Hide**. Kolom tersembunyi
+   tetap dipakai pivot & measure, jadi angka tidak berubah. (Di v13.2,
+   `Keterangan` & `Indikasi` lama sudah tidak ada — digantikan `KETERANGAN` &
+   `INDIKASI`.)
 
 ### Patch workbook lama sendiri (tanpa ganti file)
 
 1. Data → Queries & Connections → `F_Deviasi` → Advanced Editor → ganti seluruh
-   isinya dengan `F_Deviasi_v13_1.m` → Done.
+   isinya dengan `F_Deviasi_v13_2.m` (v13.2 — lihat changelog di atas) → Done.
 2. Klik kanan query `F_Deviasi` → **Refresh** (model ke-update, tidak ada yang
    rusak karena kolom lama tetap ada).
 3. Data → Connections → `ModelConnection_ExternalData_1` → Properties →
@@ -109,12 +187,12 @@ TANGGAL, KETERANGAN, NILAI, INDIKASI** — angka pivot 100% tidak berubah.
    hapus kolom sisa itu (klik kanan kolom → Delete → Table Columns); setelah
    itu refresh berikutnya tetap 8 kolom.
 
-### File pendamping
+### File pendamping (SUPERSEDED — gunakan versi v13_2)
 
-- `Section1_v13_1.m` — M code Power Query lengkap (v13.1) yang tertanam di
-  workbook ini.
-- `F_Deviasi_v13_1.m` — **hanya query `F_Deviasi`** (siap paste ke Advanced
-  Editor workbook lama; ini satu-satunya query yang berubah).
+- ~~`Section1_v13_1.m`~~ → digantikan `Section1_v13_2.m` — M code lengkap yang
+  tertanam di workbook (v13.2).
+- ~~`F_Deviasi_v13_1.m`~~ → digantikan `F_Deviasi_v13_2.m` — **hanya query
+  `F_Deviasi`** (siap paste ke Advanced Editor; satu-satunya query yang berubah).
 - Riwayat v1–v12: lihat branch `python-v12` (backup beku, tidak diubah).
 
 ---

@@ -297,9 +297,11 @@ shared F_Deviasi = let
         }
     ),
 
-    // ===== v13.1: 4 kolom tambahan untuk kartu drill-through CEK DEVIASI =====
-    // (ADDITIVE — 10 kolom lama TETAP dipertahankan supaya pivot AKUMULASI
-    //  [Count of METRIK], measure [Sum of Value 2], dan model tidak berubah)
+    // ===== v13.1->v13.2: 4 kolom tambahan utk kartu drill-through CEK DEVIASI =====
+    // 8 kolom lama dipertahankan (KATEGORI/NAMA BARANG/JENIS/SATUAN/Attribute/
+    // METRIK/Value/Rincian) supaya pivot cache & measure [Sum of Value 2]/
+    // [Akumulasi] tidak berubah. Keterangan & Indikasi lama DIHAPUS karena
+    // bentrok nama case-insensitive dengan KETERANGAN & INDIKASI (lihat bawah).
     // TANGGAL = salinan [Attribute] (tanggal SO)
     WithTanggal = Table.AddColumn(Typed, "TANGGAL", each [Attribute], Int64.Type),
     // KETERANGAN = label komponen ([METRIK]) utk baris konteks; kalimat arah ([Keterangan]) utk baris analisa
@@ -317,6 +319,14 @@ shared F_Deviasi = let
         type number
     ),
     // INDIKASI = salinan [Indikasi]
-    WithIndikasi = Table.AddColumn(WithNilai, "INDIKASI", each [Indikasi], type text)
+    WithIndikasi = Table.AddColumn(WithNilai, "INDIKASI", each [Indikasi], type text),
+
+    // ===== v13.2: buang 2 kolom lama yang BENTROK NAMA (case-insensitive) =====
+    // Fix error refresh v13.1: "Duplicate column 'Keterangan' in the rowset" —
+    // data model menolak pasangan Keterangan+KETERANGAN dan Indikasi+INDIKASI.
+    // Isi keduanya sudah terbawa utuh oleh kolom baru KETERANGAN & INDIKASI,
+    // jadi kolom lamanya dihapus dari output query.
+    // Attribute/METRIK/Value/Rincian TETAP ada (dipakai pivot cache & measure).
+    Final = Table.RemoveColumns(WithIndikasi, {"Keterangan", "Indikasi"})
 in
-    WithIndikasi;
+    Final;
