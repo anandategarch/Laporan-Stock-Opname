@@ -10,7 +10,8 @@
 ## `SAMPEL 2 (1).xlsx` — MASTER DATA STOCK OPNAME (JANGAN DIHAPUS)
 
 Workbook master stock opname (30 sheet, ~4,4 MB) — sumber data model &
-validasi rumus aplikasi web. **Versi v13** (perubahan drill-through & indikasi, lihat bawah).
+validasi rumus aplikasi web. **Versi v13.1** (fix error drill-through, lihat
+changelog di bawah).
 
 - **Sheet input:** `INPUT SO HARIAN`, `INPUT BARANG MASUK`, `INPUT BARANG KELUAR`,
   `INPUT PENJUALAN 00`, `INPUT PROMIX 04`, `WASTE BAHAN dan PACKAGING`,
@@ -38,7 +39,87 @@ ROLLING BASE: tgl 1 = STOK AWAL; tgl 2–31 = FISIK kemarin (mode FISIK)
 
 ---
 
-## CHANGELOG v13 — DRILL-THROUGH & INDIKASI (file ini, JANGAN DIHAPUS)
+## CHANGELOG v13.1 — FIX ERROR "Drillthrough failed … coordinate out of range" (file ini, JANGAN DIHAPUS)
+
+### Gejala & akar masalah (di v13 lama)
+
+Setelah Refresh All / double-click pivot `CEK DEVIASI HARIAN` muncul:
+
+> The query did not run or the Data Model could not be accessed.
+> Drillthrough failed because the coordinate identified by the SELECT clause is out of range.
+
+Tiga penyebab di v13:
+
+1. **M code v13 menghapus kolom `METRIK`** dari `F_Deviasi`, padahal pivot
+   `AKUMULASI DEVIASI ATAU TOTAL` angka VALUES-nya = **Count of METRIK**
+   (referensi `[F_Deviasi].[METRIK]` di pivot cache 3) → pivot gagal refresh
+   setelah kolomnya hilang dari model.
+2. **MDX koneksi drill di connections.xml sudah pakai nama kolom baru**
+   (`TANGGAL/KETERANGAN/NILAI/INDIKASI`) padahal data model TERSIMPAN di file
+   masih skema lama — dan koneksi drill itu urutan PERTAMA yang di-refresh →
+   DRILLTHROUGH dijalankan ke model lama → "coordinate out of range".
+3. **pivotCacheDefinition 2/3 diedit ke `[F_Deviasi].[TANGGAL]`** padahal model
+   tersimpan masih punya `Attribute` (pivot `saveData="0"` → refresh saat file
+   dibuka) → error begitu file dibuka.
+
+### Perbaikan v13.1 (strategi ADDITIVE — tidak ada kolom yang dihapus)
+
+| Bagian | v13 (rusak) | v13.1 (fix) |
+|---|---|---|
+| M `F_Deviasi` | rename+merge, 10 kolom → 9 | **10 kolom lama TETAP ADA** + tambah 4 kolom baru: `TANGGAL` (=Attribute), `KETERANGAN` (=METRIK utk baris konteks; =Keterangan utk baris analisa), `NILAI` (=Value utk baris analisa; =Rincian utk baris konteks), `INDIKASI` (=Indikasi) |
+| Pivot AKUMULASI (Count of METRIK) | rusak (kolom hilang) | **aman** — METRIK dipertahankan |
+| Measure `Sum of Value 2` / `[Akumulasi]` | aman | **aman** — Value dipertahankan |
+| MDX drill: WHERE | `TANGGAL&[24]` (tidak ada di model lama) | **`Attribute&[24]`** (valid sebelum & sesudah refresh) |
+| MDX drill: RETURN | 8 kolom baru | 8 kolom: `KATEGORI, NAMA BARANG, JENIS, SATUAN` (lama) + `TANGGAL, KETERANGAN, NILAI, INDIKASI` (baru) |
+| Urutan koneksi drill | **pertama** (jalan sebelum model ke-refresh) | **terakhir** (id 48) → Refresh All me-refresh model dulu, kartu drill terakhir |
+| pivotCache 2/3 | diedit ke TANGGAL | **dikembalikan ke asli** (konsisten dengan model tersimpan) |
+| queryTable2 (kartu) | field name = nama bersih (mapping refresh salah) | field name = `F_Deviasi[KATEGORI]` … `F_Deviasi[INDIKASI]` (sesuai nama kolom hasil DRILLTHROUGH), header tampilan tetap bersih |
+
+Hasil kartu drill tetap 8 kolom bersih: **KATEGORI, NAMA BARANG, JENIS, SATUAN,
+TANGGAL, KETERANGAN, NILAI, INDIKASI** — angka pivot 100% tidak berubah.
+
+### Cara pakai
+
+1. Buka workbook → **Data → Refresh All** (pertama ±1–2 menit). Kini aman:
+   model di-refresh dulu, kartu drill terakhir.
+2. Kartu `Sheet3` / hasil double-click pivot `CEK DEVIASI HARIAN` /
+   `AKUMULASI` berkolom: KATEGORI, NAMA BARANG, JENIS, SATUAN, TANGGAL,
+   KETERANGAN, NILAI, INDIKASI.
+3. Catatan: JANGAN me-refresh kartu drill saja sebelum Refresh All pertama
+   (kartu butuh kolom baru yang baru muncul setelah model di-refresh).
+4. Opsional (kalau mau hasil double-click selalu 8 kolom rapi): di Power Pivot
+   → tabel `F_Deviasi` → klik kanan kolom lama (`Attribute`, `METRIK`,
+   `Value`, `Rincian`, `Keterangan`, `Indikasi`) → **Hide**. Kolom tersembunyi
+   tetap dipakai pivot & measure, jadi angka tidak berubah.
+
+### Patch workbook lama sendiri (tanpa ganti file)
+
+1. Data → Queries & Connections → `F_Deviasi` → Advanced Editor → ganti seluruh
+   isinya dengan `F_Deviasi_v13_1.m` → Done.
+2. Klik kanan query `F_Deviasi` → **Refresh** (model ke-update, tidak ada yang
+   rusak karena kolom lama tetap ada).
+3. Data → Connections → `ModelConnection_ExternalData_1` → Properties →
+   Definition → Command text — ganti dengan:
+
+   ```
+   DRILLTHROUGH MAXROWS 1000 SELECT FROM [Model] WHERE ((([Measures].[Sum of Value 2],[F_Deviasi].[NAMA BARANG].&[SELEDRI],[F_Deviasi].[KATEGORI].&[COM DEVIASI - RESTO],[F_Deviasi].[JENIS].&[1.DEVIASI],[F_Deviasi].[SATUAN].&[GR]),[F_Deviasi].[Attribute].&[24])) RETURN [$F_Deviasi].[KATEGORI],[$F_Deviasi].[NAMA BARANG],[$F_Deviasi].[JENIS],[$F_Deviasi].[SATUAN],[$F_Deviasi].[TANGGAL],[$F_Deviasi].[KETERANGAN],[$F_Deviasi].[NILAI],[$F_Deviasi].[INDIKASI]
+   ```
+
+4. **Data → Refresh All**. Kartu lama bisa menyisakan kolom lama tanpa data —
+   hapus kolom sisa itu (klik kanan kolom → Delete → Table Columns); setelah
+   itu refresh berikutnya tetap 8 kolom.
+
+### File pendamping
+
+- `Section1_v13_1.m` — M code Power Query lengkap (v13.1) yang tertanam di
+  workbook ini.
+- `F_Deviasi_v13_1.m` — **hanya query `F_Deviasi`** (siap paste ke Advanced
+  Editor workbook lama; ini satu-satunya query yang berubah).
+- Riwayat v1–v12: lihat branch `python-v12` (backup beku, tidak diubah).
+
+---
+
+## CHANGELOG v13 — DRILL-THROUGH & INDIKASI (SUPERSEDED oleh v13.1)
 
 ### 1. Kolom drill-through `F_Deviasi` baru (8 kolom)
 
@@ -85,10 +166,10 @@ INPUT BARANG MASUK tanggal ini."
    drill 11 baris kini berkolom: KATEGORI, NAMA BARANG, JENIS, SATUAN, TANGGAL,
    KETERANGAN, NILAI, INDIKASI.
 
-### File pendamping
+### File pendamping (v13)
 
-- `Section1_v13.m` — M code Power Query (v13) yang tertanam di workbook ini
-  (referensi bila perlu edit ulang lewat Advanced Editor).
+- ~~`Section1_v13.m`~~ — dihapus di v13.1 (digantikan `Section1_v13_1.m`),
+  karena versi v13 memicu error drill-through (lihat changelog v13.1 di atas).
 - Riwayat v1–v12: lihat branch `python-v12` (backup beku, tidak diubah).
 
 ---

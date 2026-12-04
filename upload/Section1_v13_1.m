@@ -510,7 +510,7 @@ shared F_Deviasi = let
 
     JenisMetrics = {"1.DEVIASI", "2.WASTE", "3.SUSUT", "4.TRIAL", "5.LOSS/SURPLUS", "6.PEMAKAIAN (COM)"},
     CtxLabels = {"SO_KEMARIN", "BARANG MASUK", "BARANG KELUAR", "BOM", "STOK SEHARUSNYA", "SO", "STOCK AWAL", "WASTE", "SUSUT", "TRIAL"},
-    ColNames = {"KATEGORI", "NAMA BARANG", "JENIS", "SATUAN", "TANGGAL", "KETERANGAN", "NILAI", "INDIKASI", "Value"},
+    ColNames = {"KATEGORI", "NAMA BARANG", "JENIS", "SATUAN", "Attribute", "METRIK", "Value", "Rincian", "Keterangan", "Indikasi"},
 
     KetText = (val as number) as text =>
         if val < 0 then "SO lebih sedikit daripada perhitungan stock seharusnya"
@@ -721,10 +721,11 @@ shared F_Deviasi = let
                                         List.Combine(List.Transform(JenisMetrics, each List.Repeat({_}, n))),
                                         List.Repeat(SatuanList, 6),
                                         List.Repeat(AttrList, 6),
-                                        List.Combine({KetDevList, DashList, DashList, DashList, KetLossList, DashList}),
+                                        List.Repeat({null}, 6 * n),
                                         List.Combine({DevList, WasteNegList, SusutNegList, TrialNegList, LossList, ComList}),
-                                        List.Combine({IndDevList, DashList, DashList, DashList, IndLossList, IndComList}),
-                                        List.Combine({DevList, WasteNegList, SusutNegList, TrialNegList, LossList, ComList})
+                                        List.Repeat({null}, 6 * n),
+                                        List.Combine({KetDevList, DashList, DashList, DashList, KetLossList, DashList}),
+                                        List.Combine({IndDevList, DashList, DashList, DashList, IndLossList, IndComList})
                                     },
                                     ColNames
                                 ),
@@ -746,9 +747,10 @@ shared F_Deviasi = let
                                         List.Repeat(SatPattern, 6),
                                         List.Repeat(AttrPattern, 6),
                                         List.Repeat(CtxLabels, 6 * n),
+                                        List.Repeat({null}, 60 * n),
                                         List.Repeat(CtxDayMajor, 6),
                                         List.Repeat({"-"}, 60 * n),
-                                        List.Repeat({null}, 60 * n)
+                                        List.Repeat({"-"}, 60 * n)
                                     },
                                     ColNames
                                 ),
@@ -771,15 +773,38 @@ shared F_Deviasi = let
             {"NAMA BARANG", type text},
             {"JENIS", type text},
             {"SATUAN", type text},
-            {"TANGGAL", Int64.Type},
-            {"KETERANGAN", type text},
-            {"NILAI", type number},
-            {"INDIKASI", type text},
-            {"Value", type number}
+            {"Attribute", Int64.Type},
+            {"METRIK", type text},
+            {"Value", type number},
+            {"Rincian", type number},
+            {"Keterangan", type text},
+            {"Indikasi", type text}
         }
-    )
+    ),
+
+    // ===== v13.1: 4 kolom tambahan untuk kartu drill-through CEK DEVIASI =====
+    // (ADDITIVE — 10 kolom lama TETAP dipertahankan supaya pivot AKUMULASI
+    //  [Count of METRIK], measure [Sum of Value 2], dan model tidak berubah)
+    // TANGGAL = salinan [Attribute] (tanggal SO)
+    WithTanggal = Table.AddColumn(Typed, "TANGGAL", each [Attribute], Int64.Type),
+    // KETERANGAN = label komponen ([METRIK]) utk baris konteks; kalimat arah ([Keterangan]) utk baris analisa
+    WithKeterangan = Table.AddColumn(
+        WithTanggal,
+        "KETERANGAN",
+        each if [METRIK] <> null then [METRIK] else [Keterangan],
+        type text
+    ),
+    // NILAI = nilai analisa ([Value]) utk baris analisa; nilai konteks ([Rincian]) utk baris konteks
+    WithNilai = Table.AddColumn(
+        WithKeterangan,
+        "NILAI",
+        each if [Value] <> null then [Value] else [Rincian],
+        type number
+    ),
+    // INDIKASI = salinan [Indikasi]
+    WithIndikasi = Table.AddColumn(WithNilai, "INDIKASI", each [Indikasi], type text)
 in
-    Typed;
+    WithIndikasi;
 
 shared F_HasilSO = let
 
